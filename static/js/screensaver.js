@@ -9,7 +9,6 @@
  * - window.GameEngine (static/js/game-engine.js)
  *
  * @exports
- * - window.GamePlayerWasm
  * - window.startScreensaver
  * - window.stopScreensaver
  *
@@ -19,14 +18,6 @@
 
 (function () {
   'use strict';
-
-  // Hook for future custom WASM binary
-  window.GamePlayerWasm = window.GamePlayerWasm || {
-    isLoaded: false,
-    init: function (canvas) {
-      console.log('[Game_Player.exe] WASM engine hook ready. Awaiting module initialization.');
-    }
-  };
 
   const NUM_STARS = 450;
   const warpSpeeds = [
@@ -44,12 +35,10 @@
 
   let activeScreensaverInstance = null;
 
-  function createScreensaverInstance(canvas, options) {
+  function createScreensaverInstance(canvas) {
     if (!canvas) return null;
     const ctx = canvas.getContext('2d');
     if (!ctx) return null;
-
-    options = options || {};
 
     let width = canvas.width || 380;
     let height = canvas.height || 200;
@@ -57,6 +46,7 @@
     let cy = height / 2;
 
     let isPaused = false;
+    let isBound = false;
     let animFrameId = null;
     let burstTimer = null;
     let currentSpeed = 3.5;
@@ -135,44 +125,57 @@
     function onPointerDown() {
       triggerBurst();
     }
+    function onMouseMove(e) {
+      if (Date.now() - lastTouchTime < 500) return;
+      handlePointerMove(e.clientX, e.clientY);
+    }
+    function onTouchMove(e) {
+      lastTouchTime = Date.now();
+      if (e.touches.length > 0) {
+        handlePointerMove(e.touches[0].clientX, e.touches[0].clientY);
+      }
+    }
+    function onTouchStart() {
+      lastTouchTime = Date.now();
+      triggerBurst();
+    }
+    function onMouseClick() {
+      if (Date.now() - lastTouchTime < 500) return;
+      triggerBurst();
+    }
 
     function bindInput() {
+      if (isBound) return;
+      isBound = true;
       if ('PointerEvent' in window) {
         canvas.addEventListener('pointermove', onPointerMove);
         canvas.addEventListener('pointerleave', onPointerLeave);
         canvas.addEventListener('pointerdown', onPointerDown);
       } else {
-        canvas.addEventListener('mousemove', function (e) {
-          if (Date.now() - lastTouchTime < 500) return;
-          handlePointerMove(e.clientX, e.clientY);
-        });
+        canvas.addEventListener('mousemove', onMouseMove);
         canvas.addEventListener('mouseleave', onPointerLeave);
-        canvas.addEventListener('touchmove', function (e) {
-          lastTouchTime = Date.now();
-          if (e.touches.length > 0) {
-            handlePointerMove(e.touches[0].clientX, e.touches[0].clientY);
-          }
-        }, { passive: true });
-        canvas.addEventListener('touchstart', function () {
-          lastTouchTime = Date.now();
-          triggerBurst();
-        }, { passive: true });
-        canvas.addEventListener('click', function () {
-          if (Date.now() - lastTouchTime < 500) return;
-          triggerBurst();
-        });
+        canvas.addEventListener('touchmove', onTouchMove, { passive: true });
+        canvas.addEventListener('touchstart', onTouchStart, { passive: true });
+        canvas.addEventListener('click', onMouseClick);
       }
     }
 
     function unbindInput() {
+      if (!isBound) return;
+      isBound = false;
       if ('PointerEvent' in window) {
         canvas.removeEventListener('pointermove', onPointerMove);
         canvas.removeEventListener('pointerleave', onPointerLeave);
         canvas.removeEventListener('pointerdown', onPointerDown);
+      } else {
+        canvas.removeEventListener('mousemove', onMouseMove);
+        canvas.removeEventListener('mouseleave', onPointerLeave);
+        canvas.removeEventListener('touchmove', onTouchMove);
+        canvas.removeEventListener('touchstart', onTouchStart);
+        canvas.removeEventListener('click', onMouseClick);
       }
     }
 
-    // Render loop
     function render() {
       if (isPaused) return;
 
@@ -259,6 +262,11 @@
         cancelAnimationFrame(animFrameId);
         animFrameId = null;
       }
+      if (burstTimer) {
+        clearTimeout(burstTimer);
+        burstTimer = null;
+        targetSpeed = warpSpeeds[warpModeIndex].speed;
+      }
       const statusEl = document.getElementById('canvas-status');
       if (statusEl) {
         statusEl.textContent = 'STATUS: PAUSED';
@@ -270,44 +278,47 @@
       unbindInput();
     }
 
-    function destroy() {
-      stop();
-    }
-
-    // UI Buttons Binding if attached to #wasm-canvas
     const btnWarp = document.getElementById('btn-warp');
     const btnToggle = document.getElementById('btn-toggle');
     const btnTheme = document.getElementById('btn-theme');
 
-    if (btnWarp) {
-      btnWarp.onclick = function () {
-        warpModeIndex = (warpModeIndex + 1) % warpSpeeds.length;
-        targetSpeed = warpSpeeds[warpModeIndex].speed;
-        btnWarp.textContent = warpSpeeds[warpModeIndex].label;
-        const modeEl = document.getElementById('canvas-mode');
-        if (modeEl) modeEl.textContent = 'MODE: ' + warpSpeeds[warpModeIndex].label;
-      };
+    function onWarpClick() {
+      warpModeIndex = (warpModeIndex + 1) % warpSpeeds.length;
+      targetSpeed = warpSpeeds[warpModeIndex].speed;
+      btnWarp.textContent = warpSpeeds[warpModeIndex].label;
+      const modeEl = document.getElementById('canvas-mode');
+      if (modeEl) modeEl.textContent = 'MODE: ' + warpSpeeds[warpModeIndex].label;
     }
 
-    if (btnToggle) {
-      btnToggle.onclick = function () {
-        if (isPaused) {
-          start();
-          btnToggle.textContent = 'Pause / Play';
-          btnToggle.setAttribute('aria-pressed', 'false');
-        } else {
-          pause();
-          btnToggle.textContent = 'Resume Simulation';
-          btnToggle.setAttribute('aria-pressed', 'true');
-        }
-      };
+    function onToggleClick() {
+      if (isPaused) {
+        start();
+        btnToggle.textContent = 'Pause / Play';
+        btnToggle.setAttribute('aria-pressed', 'false');
+      } else {
+        pause();
+        btnToggle.textContent = 'Resume Simulation';
+        btnToggle.setAttribute('aria-pressed', 'true');
+      }
     }
 
-    if (btnTheme) {
-      btnTheme.onclick = function () {
-        themeIndex = (themeIndex + 1) % colorThemes.length;
-        btnTheme.textContent = 'Palette: ' + colorThemes[themeIndex].name.replace('STARS: ', '');
-      };
+    function onThemeClick() {
+      themeIndex = (themeIndex + 1) % colorThemes.length;
+      btnTheme.textContent = 'Palette: ' + colorThemes[themeIndex].name.replace('STARS: ', '');
+    }
+
+    if (btnWarp) btnWarp.addEventListener('click', onWarpClick);
+    if (btnToggle) btnToggle.addEventListener('click', onToggleClick);
+    if (btnTheme) btnTheme.addEventListener('click', onThemeClick);
+
+    function destroy() {
+      stop();
+      if (btnWarp) btnWarp.removeEventListener('click', onWarpClick);
+      if (btnToggle) btnToggle.removeEventListener('click', onToggleClick);
+      if (btnTheme) btnTheme.removeEventListener('click', onThemeClick);
+      if (activeScreensaverInstance === instance) {
+        activeScreensaverInstance = null;
+      }
     }
 
     const instance = {
@@ -325,9 +336,11 @@
     return instance;
   }
 
-  // Register cartridge into GameEngine if loaded
+  let registered = false;
   function register() {
+    if (registered) return;
     if (window.GameEngine && typeof window.GameEngine.registerCartridge === 'function') {
+      registered = true;
       window.GameEngine.registerCartridge('starfield-screensaver', {
         id: 'starfield-screensaver',
         title: '3D Starfield',
@@ -339,9 +352,10 @@
   }
 
   register();
-  window.addEventListener('DOMContentLoaded', register);
+  if (!registered) {
+    window.addEventListener('DOMContentLoaded', register);
+  }
 
-  // Global lifecycle helpers for DesktopOS backward compatibility
   window.startScreensaver = function () {
     if (activeScreensaverInstance) {
       activeScreensaverInstance.start();

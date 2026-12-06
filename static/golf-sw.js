@@ -3,13 +3,13 @@
  * Enables 100% offline gameplay, instant cached asset delivery, and fullscreen standalone mobile experience.
  */
 
-const CACHE_NAME = 'lachlan-desert-golfing-v4';
+const CACHE_NAME = 'lachlan-desert-golfing-v6';
 const PRECACHE_ASSETS = [
   '/golf/',
-  '/golf',
   '/golf-manifest.json',
   '/css/components/desert_golfing_standalone.css',
   '/js/pwa-runtime.js',
+  '/js/golf-standalone.js',
   '/js/desert-golfing/config.js',
   '/js/desert-golfing/math.js',
   '/js/desert-golfing/save-manager.js',
@@ -24,12 +24,20 @@ const PRECACHE_ASSETS = [
   '/favicon.ico'
 ];
 
+const PRECACHE_SET = new Set(PRECACHE_ASSETS);
+
 self.addEventListener('install', function (event) {
   event.waitUntil(
     caches.open(CACHE_NAME).then(function (cache) {
-      return cache.addAll(PRECACHE_ASSETS).catch(function (err) {
-        console.warn('[Golf SW] Pre-cache partial warning:', err);
-      });
+      return Promise.allSettled(
+        PRECACHE_ASSETS.map(function (assetUrl) {
+          return fetch(assetUrl, { cache: 'reload' }).then(function (res) {
+            if (res && res.ok && !res.redirected) {
+              return cache.put(assetUrl, res);
+            }
+          });
+        })
+      );
     }).then(function () {
       return self.skipWaiting();
     })
@@ -42,7 +50,6 @@ self.addEventListener('activate', function (event) {
       return Promise.all(
         cacheNames.map(function (cache) {
           if (cache !== CACHE_NAME && cache.startsWith('lachlan-desert-golfing-')) {
-            console.log('[Golf SW] Removing outdated cache:', cache);
             return caches.delete(cache);
           }
         })
@@ -56,12 +63,11 @@ self.addEventListener('activate', function (event) {
 self.addEventListener('fetch', function (event) {
   const url = new URL(event.request.url);
 
-  // Only handle same-origin GET requests
   if (event.request.method !== 'GET' || url.origin !== self.location.origin) {
     return;
   }
 
-  // Handle navigation requests (e.g. user opening /golf/)
+  // Handle navigation requests under /golf
   if (event.request.mode === 'navigate') {
     if (!url.pathname.startsWith('/golf')) {
       return;
@@ -69,59 +75,85 @@ self.addEventListener('fetch', function (event) {
     event.respondWith(
       fetch(event.request)
         .then(function (response) {
-          if (response && response.status === 200) {
+          if (response && response.ok && !response.redirected) {
             const responseClone = response.clone();
-            caches.open(CACHE_NAME).then(function (cache) {
-              return cache.put(event.request, responseClone);
-            }).catch(function () {});
+            event.waitUntil(
+              caches.open(CACHE_NAME).then(function (cache) {
+                return cache.put('/golf/', responseClone);
+              }).catch(function () {})
+            );
           }
           return response;
         })
         .catch(function () {
-          // If offline or network fails, serve cached /golf/
-          return caches.match('/golf/').then(function (cached) {
-            return cached || caches.match('/golf') || caches.match(event.request);
+          return caches.match('/golf/', { ignoreSearch: true }).then(function (cached) {
+            return cached || caches.match(event.request, { ignoreSearch: true });
           });
         })
     );
     return;
   }
 
-  // Only intercept asset requests matching precached assets or under /golf
-  const isPrecache = PRECACHE_ASSETS.some(function (p) {
-    return url.pathname === p || url.pathname.endsWith(p);
-  });
-  if (!url.pathname.startsWith('/golf') && !isPrecache) {
+  if (!url.pathname.startsWith('/golf') && !PRECACHE_SET.has(url.pathname)) {
     return;
   }
 
-  // Cache-first strategy with background stale-while-revalidate update
-  event.respondWith(
-    caches.match(event.request).then(function (cachedResponse) {
-      if (cachedResponse) {
-        // Fetch update in background
-        fetch(event.request).then(function (networkResponse) {
-          if (networkResponse && networkResponse.status === 200) {
-            const clone = networkResponse.clone();
-            caches.open(CACHE_NAME).then(function (cache) {
-              return cache.put(event.request, clone);
-            }).catch(function () {});
+  // Cache-busted assets (?h=<hash>): require exact URL match first so fresh HTML never pairs
+  // with stale JS/CSS from an older deploy; fall back to ignoreSearch only when offline.
+  if (url.search) {
+    event.respondWith(
+      caches.match(event.request).then(function (exactCached) {
+        if (exactCached) {
+          return exactCached;
+        }
+        return fetch(event.request).then(function (networkResponse) {
+          if (networkResponse && networkResponse.ok && !networkResponse.redirected && networkResponse.type === 'basic') {
+            const cloneExact = networkResponse.clone();
+            const clonePathname = networkResponse.clone();
+            event.waitUntil(
+              caches.open(CACHE_NAME).then(function (cache) {
+                return Promise.all([
+                  cache.put(event.request, cloneExact),
+                  cache.put(url.pathname, clonePathname)
+                ]);
+              }).catch(function () {})
+            );
           }
-        }).catch(function () {});
+          return networkResponse;
+        }).catch(function () {
+          return caches.match(event.request, { ignoreSearch: true }).then(function (fallbackCached) {
+            return fallbackCached || new Response('', { status: 503, statusText: 'Offline' });
+          });
+        });
+      })
+    );
+    return;
+  }
+
+  // Bare URLs: cache-first with background stale-while-revalidate update.
+  event.respondWith(
+    caches.match(event.request, { ignoreSearch: true }).then(function (cachedResponse) {
+      const networkUpdate = fetch(event.request).then(function (networkResponse) {
+        if (networkResponse && networkResponse.ok && !networkResponse.redirected && networkResponse.type === 'basic') {
+          const clone = networkResponse.clone();
+          return caches.open(CACHE_NAME).then(function (cache) {
+            return cache.put(url.pathname, clone);
+          }).then(function () {
+            return networkResponse;
+          });
+        }
+        return networkResponse;
+      }).catch(function () {
+        return null;
+      });
+
+      if (cachedResponse) {
+        event.waitUntil(networkUpdate);
         return cachedResponse;
       }
 
-      return fetch(event.request).then(function (networkResponse) {
-        if (!networkResponse || networkResponse.status !== 200 || networkResponse.type !== 'basic') {
-          return networkResponse;
-        }
-        const responseToCache = networkResponse.clone();
-        caches.open(CACHE_NAME).then(function (cache) {
-          return cache.put(event.request, responseToCache);
-        }).catch(function () {});
-        return networkResponse;
-      }).catch(function () {
-        return new Response('', { status: 503, statusText: 'Offline' });
+      return networkUpdate.then(function (networkResponse) {
+        return networkResponse || new Response('', { status: 503, statusText: 'Offline' });
       });
     })
   );

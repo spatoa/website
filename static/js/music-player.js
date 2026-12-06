@@ -1,365 +1,781 @@
 /**
  * @module MusicPlayer
- * @description Winamp-style Procedural Chiptune Audio Deck and Spectrum Equalizer.
- * Generates authentic retro 8-bit melodies using the Web Audio API with volume control,
- * visualizer rendering, and track switching.
+ * @description Winamp-style 12-Note Multi-Timbral Procedural Chiptune Step Sequencer & Visualizer.
+ * Features 1–16 expandable bars, 12 chromatic pitches, multi-track layers,
+ * precision Web Audio lookahead scheduling, horizontal auto-scroll playhead tracking,
+ * and Factorio-style blueprint string import/export.
  *
  * @dependencies
- * - Web Audio API (AudioContext)
- * - DOM: #winamp-screen, #winamp-play, #winamp-stop, #winamp-vol, etc.
+ * - window.SequencerBlueprint (static/js/sequencer/blueprint.js)
+ * - window.SequencerAudio (static/js/sequencer/audio-synth.js)
+ * - window.SiteStorage (static/js/storage-utils.js)
+ * - DOM: #music-player, #seq-grid, #winamp-visualizer, etc.
  *
  * @exports
  * - window.stopMusicPlayback
  *
  * @storageKeys
- * - None
+ * - lachlan_sequencer_data
  */
 
 (function () {
   'use strict';
 
-  const tracks = [
-    {
-      title: '1. SPATOA - TEST 1 [8-BIT CHIPTUNE]',
-      tempo: 135,
-      notes: [
-        { freq: 261.63, dur: 0.25 }, // C4
-        { freq: 329.63, dur: 0.25 }, // E4
-        { freq: 392.00, dur: 0.25 }, // G4
-        { freq: 523.25, dur: 0.25 }, // C5
-        { freq: 392.00, dur: 0.25 }, // G4
-        { freq: 440.00, dur: 0.25 }, // A4
-        { freq: 523.25, dur: 0.25 }, // C5
-        { freq: 587.33, dur: 0.25 }, // D5
-        { freq: 329.63, dur: 0.25 }, // E4
-        { freq: 392.00, dur: 0.25 }, // G4
-        { freq: 523.25, dur: 0.25 }, // C5
-        { freq: 659.25, dur: 0.50 }, // E5
-        { freq: 587.33, dur: 0.25 }, // D5
-        { freq: 523.25, dur: 0.25 }, // C5
-        { freq: 440.00, dur: 0.50 }  // A4
-      ]
-    },
-    {
-      title: '2. SPATOA - TEST 2 [DEMO ARPEGGIO]',
-      tempo: 120,
-      notes: [
-        { freq: 220.00, dur: 0.30 }, // A3
-        { freq: 261.63, dur: 0.30 }, // C4
-        { freq: 329.63, dur: 0.30 }, // E4
-        { freq: 440.00, dur: 0.30 }, // A4
-        { freq: 349.23, dur: 0.30 }, // F4
-        { freq: 440.00, dur: 0.30 }, // A4
-        { freq: 523.25, dur: 0.30 }, // C5
-        { freq: 392.00, dur: 0.30 }, // G4
-        { freq: 329.63, dur: 0.30 }, // E4
-        { freq: 261.63, dur: 0.30 }, // C4
-        { freq: 293.66, dur: 0.30 }, // D4
-        { freq: 220.00, dur: 0.60 }  // A3
-      ]
-    },
-    {
-      title: '3. SPATOA - TEST 3 [SYNTHWAVE FAST]',
-      tempo: 145,
-      notes: [
-        { freq: 293.66, dur: 0.20 }, // D4
-        { freq: 349.23, dur: 0.20 }, // F4
-        { freq: 440.00, dur: 0.20 }, // A4
-        { freq: 587.33, dur: 0.20 }, // D5
-        { freq: 523.25, dur: 0.20 }, // C5
-        { freq: 440.00, dur: 0.20 }, // A4
-        { freq: 392.00, dur: 0.20 }, // G4
-        { freq: 349.23, dur: 0.20 }, // F4
-        { freq: 440.00, dur: 0.20 }, // A4
-        { freq: 523.25, dur: 0.40 }, // C5
-        { freq: 587.33, dur: 0.40 }  // D5
-      ]
-    }
+  const NOTE_NAMES = ['B', 'A#', 'A', 'G#', 'G', 'F#', 'F', 'E', 'D#', 'D', 'C#', 'C'];
+  const BASE_OCTAVE4_FREQS = [
+    493.88, 466.16, 440.00, 415.30, 392.00, 369.99,
+    349.23, 329.63, 311.13, 293.66, 277.18, 261.63
   ];
 
-  let currentTrackIdx = 0;
-  let isPlaying = false;
-  let isPaused = false;
-  let audioCtx = null;
-  let masterGain = null;
-  let analyser = null;
-  let noteIndex = 0;
-  let synthTimer = null;
-  let elapsedSeconds = 0;
-  let clockTimer = null;
-  let volumeVal = 0.65;
+  const STORAGE_KEY = 'lachlan_sequencer_data';
+  const CELL_WIDTH = 18;
+  const LOOKAHEAD_INTERVAL_MS = 25;
+  const SCHEDULE_AHEAD_TIME_S = 0.1;
 
-  const titleEl = document.getElementById('music-track-title');
-  const timeEl = document.getElementById('music-time');
-  const statusEl = document.getElementById('music-status-txt');
-  const volSlider = document.getElementById('music-volume');
-  const visCanvas = document.getElementById('winamp-visualizer');
-  const visCtx = visCanvas ? visCanvas.getContext('2d') : null;
+  function init() {
+    const playerEl = document.getElementById('music-player');
+    if (!playerEl) return;
 
-  function initAudio() {
-    try {
-      if (!audioCtx) {
-        const AudioContext = window.AudioContext || window.webkitAudioContext;
-        if (!AudioContext) return false;
-        audioCtx = new AudioContext();
-        masterGain = audioCtx.createGain();
-        analyser = audioCtx.createAnalyser();
-        analyser.fftSize = 64;
-        masterGain.gain.setValueAtTime(volumeVal, audioCtx.currentTime);
-        masterGain.connect(analyser);
-        analyser.connect(audioCtx.destination);
-      }
-      if (audioCtx && audioCtx.state === 'suspended') {
-        audioCtx.resume().catch(function () {});
-      }
-      return true;
-    } catch (e) {
-      return false;
+    const BP = window.SequencerBlueprint;
+    const AudioMod = window.SequencerAudio;
+    const storage = window.SiteStorage;
+    if (!BP || !AudioMod) return;
+
+    const MAX_BARS = BP.MAX_BARS;
+    const MIN_BARS = BP.MIN_BARS;
+    const MIN_TRACKS = BP.MIN_TRACKS;
+    const MAX_TRACKS = BP.MAX_TRACKS;
+    const STEPS_PER_BAR = BP.STEPS_PER_BAR;
+
+    // --- DOM Element References ---
+    const statusEl = document.getElementById('music-status-txt');
+    const volSlider = document.getElementById('music-volume');
+    const bpmSlider = document.getElementById('music-bpm-slider');
+    const bpmVal = document.getElementById('music-bpm-val');
+    const loopToggle = document.getElementById('music-loop-toggle');
+    const visCanvas = document.getElementById('winamp-visualizer');
+
+    const barCountBadge = document.getElementById('seq-bar-count');
+    const btnAddBar = document.getElementById('seq-add-bar');
+    const btnDelBar = document.getElementById('seq-del-bar');
+    const btnClear = document.getElementById('seq-btn-clear');
+    const btnBlueprint = document.getElementById('seq-btn-blueprint');
+
+    const trackTabs = document.getElementById('seq-track-tabs');
+    const btnAddTrack = document.getElementById('seq-add-track');
+    const btnDelTrack = document.getElementById('seq-del-track');
+    const instSelect = document.getElementById('seq-inst-select');
+    const octaveSelect = document.getElementById('seq-octave-select');
+    const btnMute = document.getElementById('seq-track-mute');
+    const btnSolo = document.getElementById('seq-track-solo');
+
+    const scrollViewport = document.getElementById('seq-scroll-viewport');
+    const rulerEl = document.getElementById('seq-ruler');
+    const gridEl = document.getElementById('seq-grid');
+
+    const blueprintDrawer = document.getElementById('seq-blueprint-drawer');
+    const blueprintInput = document.getElementById('seq-blueprint-input');
+    const blueprintClose = document.getElementById('seq-blueprint-close');
+    const blueprintCopy = document.getElementById('seq-blueprint-copy');
+    const blueprintLoad = document.getElementById('seq-blueprint-load');
+
+    const audio = AudioMod.createEngine(visCanvas);
+
+    // --- State ---
+    let isPlaying = false;
+    let isLooping = true;
+    let bpm = 130;
+    let currentStep = 0;
+    let nextStepTime = 0;
+    let schedulerTimer = null;
+    let activeTrackIdx = 0;
+    let activePlayheadStep = -1;
+    let playbackSessionId = 0;
+    const playheadTimers = new Set();
+
+    let state = {
+      bars: 2,
+      bpm: 130,
+      loop: true,
+      tracks: [BP.createTrack(0, 2)]
+    };
+
+    function clearPlayheadTimers() {
+      playheadTimers.forEach(function (t) { clearTimeout(t); });
+      playheadTimers.clear();
     }
-  }
 
-  function playNote(freq, dur) {
-    if (!audioCtx || !isPlaying) return;
+    function updatePlayheadUI(stepIdx) {
+      if (!gridEl || activePlayheadStep === stepIdx) return;
+      activePlayheadStep = stepIdx;
 
-    try {
-      // Lead Square Wave Oscillator
-      const osc = audioCtx.createOscillator();
-      const noteGain = audioCtx.createGain();
+      gridEl.querySelectorAll('.seq-cell.playhead').forEach(function (c) {
+        c.classList.remove('playhead');
+      });
 
-      osc.type = 'square';
-      osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+      gridEl.querySelectorAll('.seq-cell[data-step="' + stepIdx + '"]').forEach(function (c) {
+        c.classList.add('playhead');
+      });
 
-      // Chiptune envelope
-      const now = audioCtx.currentTime;
-      noteGain.gain.setValueAtTime(0.01, now);
-      noteGain.gain.linearRampToValueAtTime(0.25, now + 0.03);
-      noteGain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+      if (scrollViewport) {
+        const stepLeft = stepIdx * CELL_WIDTH;
+        const viewWidth = scrollViewport.clientWidth;
+        const currentScroll = scrollViewport.scrollLeft;
 
-      osc.connect(noteGain);
-      noteGain.connect(masterGain);
-
-      osc.start(now);
-      osc.stop(now + dur);
-
-      // Sub Bass Oscillator (Triangle Wave)
-      const subOsc = audioCtx.createOscillator();
-      const subGain = audioCtx.createGain();
-      subOsc.type = 'triangle';
-      subOsc.frequency.setValueAtTime(freq / 2, now);
-
-      subGain.gain.setValueAtTime(0.01, now);
-      subGain.gain.linearRampToValueAtTime(0.18, now + 0.02);
-      subGain.gain.exponentialRampToValueAtTime(0.001, now + dur);
-
-      subOsc.connect(subGain);
-      subGain.connect(masterGain);
-
-      subOsc.start(now);
-      subOsc.stop(now + dur);
-    } catch (e) {}
-  }
-
-  function scheduleNextNote() {
-    if (!isPlaying) return;
-
-    const track = tracks[currentTrackIdx];
-    const n = track.notes[noteIndex];
-    playNote(n.freq, n.dur);
-
-    noteIndex = (noteIndex + 1) % track.notes.length;
-    synthTimer = setTimeout(scheduleNextNote, n.dur * 1000);
-  }
-
-  function startPlayback() {
-    initAudio();
-    isPlaying = true;
-    isPaused = false;
-
-    if (titleEl) titleEl.textContent = tracks[currentTrackIdx].title;
-    if (statusEl) statusEl.textContent = '▶ PLAYING: ' + tracks[currentTrackIdx].title;
-
-    if (synthTimer) {
-      clearTimeout(synthTimer);
-      synthTimer = null;
-    }
-    scheduleNextNote();
-    startVisualizer();
-
-    if (!clockTimer) {
-      clockTimer = setInterval(function () {
-        if (isPlaying) {
-          elapsedSeconds++;
-          const mins = String(Math.floor(elapsedSeconds / 60)).padStart(2, '0');
-          const secs = String(elapsedSeconds % 60).padStart(2, '0');
-          if (timeEl) timeEl.textContent = `${mins}:${secs}`;
-        }
-      }, 1000);
-    }
-  }
-
-  function pausePlayback() {
-    isPlaying = false;
-    isPaused = true;
-    if (synthTimer) {
-      clearTimeout(synthTimer);
-      synthTimer = null;
-    }
-    stopVisualizer();
-    if (statusEl) statusEl.textContent = '❚❚ PAUSED';
-  }
-
-  function stopPlayback() {
-    isPlaying = false;
-    isPaused = false;
-    if (synthTimer) {
-      clearTimeout(synthTimer);
-      synthTimer = null;
-    }
-    stopVisualizer();
-    if (clockTimer) {
-      clearInterval(clockTimer);
-      clockTimer = null;
-    }
-    elapsedSeconds = 0;
-    noteIndex = 0;
-    if (timeEl) timeEl.textContent = '00:00';
-    if (statusEl) statusEl.textContent = '■ STOPPED';
-  }
-
-  function nextTrack() {
-    currentTrackIdx = (currentTrackIdx + 1) % tracks.length;
-    noteIndex = 0;
-    elapsedSeconds = 0;
-    if (titleEl) titleEl.textContent = tracks[currentTrackIdx].title;
-    if (timeEl && !isPlaying) timeEl.textContent = '00:00';
-    if (isPlaying) {
-      if (statusEl) statusEl.textContent = '▶ PLAYING: ' + tracks[currentTrackIdx].title;
-      clearTimeout(synthTimer);
-      scheduleNextNote();
-    }
-  }
-
-  function prevTrack() {
-    currentTrackIdx = (currentTrackIdx - 1 + tracks.length) % tracks.length;
-    noteIndex = 0;
-    elapsedSeconds = 0;
-    if (titleEl) titleEl.textContent = tracks[currentTrackIdx].title;
-    if (timeEl && !isPlaying) timeEl.textContent = '00:00';
-    if (isPlaying) {
-      if (statusEl) statusEl.textContent = '▶ PLAYING: ' + tracks[currentTrackIdx].title;
-      clearTimeout(synthTimer);
-      scheduleNextNote();
-    }
-  }
-
-  // Wire Button Controls
-  const btnPlay = document.getElementById('music-play');
-  const btnPause = document.getElementById('music-pause');
-  const btnStop = document.getElementById('music-stop');
-  const btnNext = document.getElementById('music-next');
-  const btnPrev = document.getElementById('music-prev');
-
-  if (btnPlay) btnPlay.addEventListener('click', startPlayback);
-  if (btnPause) btnPause.addEventListener('click', pausePlayback);
-  if (btnStop) btnStop.addEventListener('click', stopPlayback);
-  if (btnNext) btnNext.addEventListener('click', nextTrack);
-  if (btnPrev) btnPrev.addEventListener('click', prevTrack);
-
-  if (volSlider) {
-    volSlider.addEventListener('input', function (e) {
-      const parsed = parseFloat(e.target.value);
-      if (!isNaN(parsed)) {
-        volumeVal = Math.max(0, Math.min(1, parsed / 100));
-        if (masterGain && audioCtx) {
-          try {
-            masterGain.gain.setValueAtTime(volumeVal, audioCtx.currentTime);
-          } catch (err) {}
+        if (stepIdx === 0) {
+          scrollViewport.scrollLeft = 0;
+        } else if (stepLeft > currentScroll + viewWidth - (CELL_WIDTH * 3)) {
+          scrollViewport.scrollLeft = Math.min(
+            scrollViewport.scrollWidth - viewWidth,
+            stepLeft - (CELL_WIDTH * 2)
+          );
+        } else if (stepLeft < currentScroll) {
+          scrollViewport.scrollLeft = Math.max(0, stepLeft - (CELL_WIDTH * 2));
         }
       }
-    });
-  }
-
-  // Expose playback controls for Desktop Window Manager
-  window.stopMusicPlayback = stopPlayback;
-
-  // Visualizer Animation
-  const numBars = 18;
-  const barWidth = 14;
-  const barSpacing = 4;
-  const peaks = new Array(numBars).fill(0);
-  let visAnimId = null;
-
-  function renderVisualizerFrame() {
-    if (!visCtx || !visCanvas || !isPlaying) {
-      visAnimId = null;
-      return;
-    }
-    visAnimId = requestAnimationFrame(renderVisualizerFrame);
-
-    visCtx.fillStyle = '#000000';
-    visCtx.fillRect(0, 0, visCanvas.width, visCanvas.height);
-
-    let freqData = new Uint8Array(numBars);
-    if (analyser && isPlaying) {
-      try {
-        analyser.getByteFrequencyData(freqData);
-      } catch (e) {}
     }
 
-    const startX = 6;
-    for (let i = 0; i < numBars; i++) {
-      let rawVal = isPlaying ? freqData[i] || Math.sin(Date.now() / 150 + i) * 30 + 50 : 0;
-      let barHeight = Math.floor((rawVal / 255) * (visCanvas.height - 4));
-      barHeight = Math.max(1, barHeight);
+    function clearPlayheadUI() {
+      activePlayheadStep = -1;
+      if (!gridEl) return;
+      gridEl.querySelectorAll('.seq-cell.playhead').forEach(function (c) {
+        c.classList.remove('playhead');
+      });
+    }
 
-      if (barHeight > peaks[i]) {
-        peaks[i] = barHeight;
-      } else {
-        peaks[i] = Math.max(0, peaks[i] - 0.4);
+    function schedulePlayheadUpdate(stepIdx, delayMs, sessionId) {
+      const tid = setTimeout(function () {
+        playheadTimers.delete(tid);
+        if (!isPlaying || sessionId !== playbackSessionId) return;
+        updatePlayheadUI(stepIdx);
+      }, delayMs);
+      playheadTimers.add(tid);
+    }
+
+    function scheduleSteps() {
+      if (!isPlaying || !audio.isReady()) return;
+
+      const sessionId = playbackSessionId;
+      const totalSteps = state.bars * STEPS_PER_BAR;
+      const stepDuration = (60 / bpm) / 4;
+      const hasSolo = state.tracks.some(function (t) { return t.solo; });
+
+      while (nextStepTime < audio.getCurrentTime() + SCHEDULE_AHEAD_TIME_S) {
+        const stepToSchedule = currentStep;
+        const scheduledTime = nextStepTime;
+
+        state.tracks.forEach(function (track) {
+          if (track.muted) return;
+          if (hasSolo && !track.solo) return;
+
+          const activeNotes = track.steps[stepToSchedule];
+          if (!activeNotes) return;
+
+          const octaveMult = Math.pow(2, track.octave - 4);
+          for (let noteIdx = 0; noteIdx < BP.NOTES_COUNT; noteIdx++) {
+            if (activeNotes[noteIdx]) {
+              const freq = BASE_OCTAVE4_FREQS[noteIdx] * octaveMult;
+              audio.playSynthVoice(
+                freq,
+                scheduledTime,
+                stepDuration * 0.9,
+                track.instrument,
+                track.volume,
+                noteIdx
+              );
+            }
+          }
+        });
+
+        const delayMs = Math.max(0, (scheduledTime - audio.getCurrentTime()) * 1000);
+        schedulePlayheadUpdate(stepToSchedule, delayMs, sessionId);
+
+        currentStep = (currentStep + 1) % totalSteps;
+
+        if (!isLooping && currentStep === 0) {
+          stopPlayback();
+          return;
+        }
+
+        nextStepTime += stepDuration;
       }
 
-      const x = startX + i * (barWidth + barSpacing);
-      const y = visCanvas.height - barHeight - 2;
+      schedulerTimer = setTimeout(scheduleSteps, LOOKAHEAD_INTERVAL_MS);
+    }
 
-      // Draw Green / Amber / Red segmented retro meter
-      for (let segY = visCanvas.height - 3; segY >= y; segY -= 3) {
-        const ratio = (visCanvas.height - segY) / visCanvas.height;
-        if (ratio > 0.8) {
-          visCtx.fillStyle = '#ff3333'; // Red
-        } else if (ratio > 0.5) {
-          visCtx.fillStyle = '#ffcc00'; // Amber
+    function startPlayback() {
+      if (!audio.initAudio() || !audio.isReady()) return;
+
+      playbackSessionId++;
+      clearPlayheadTimers();
+      isPlaying = true;
+
+      if (statusEl) statusEl.textContent = '▶ PLAYING • BARS: ' + state.bars + ' • BPM: ' + bpm;
+
+      nextStepTime = audio.getCurrentTime() + 0.05;
+      if (schedulerTimer) clearTimeout(schedulerTimer);
+      scheduleSteps();
+      audio.startVisualizer(function () { return isPlaying; });
+    }
+
+    function pausePlayback() {
+      playbackSessionId++;
+      isPlaying = false;
+      clearPlayheadTimers();
+      if (schedulerTimer) {
+        clearTimeout(schedulerTimer);
+        schedulerTimer = null;
+      }
+      audio.stopVisualizer();
+      if (statusEl) statusEl.textContent = '❚❚ PAUSED';
+    }
+
+    function stopPlayback() {
+      playbackSessionId++;
+      isPlaying = false;
+      clearPlayheadTimers();
+      if (schedulerTimer) {
+        clearTimeout(schedulerTimer);
+        schedulerTimer = null;
+      }
+      audio.stopVisualizer();
+      currentStep = 0;
+      clearPlayheadUI();
+      if (scrollViewport) scrollViewport.scrollLeft = 0;
+      if (statusEl) statusEl.textContent = '■ STOPPED';
+    }
+
+    window.stopMusicPlayback = stopPlayback;
+
+    // --- Grid & Ruler Rendering ---
+    function renderRuler() {
+      if (!rulerEl) return;
+      rulerEl.replaceChildren();
+
+      const totalSteps = state.bars * STEPS_PER_BAR;
+      for (let s = 0; s < totalSteps; s++) {
+        const stepDiv = document.createElement('div');
+        stepDiv.className = 'seq-ruler-step';
+
+        const barNum = Math.floor(s / STEPS_PER_BAR) + 1;
+        const beatInBar = Math.floor((s % STEPS_PER_BAR) / 4) + 1;
+
+        if (s % STEPS_PER_BAR === 0) {
+          stepDiv.classList.add('bar-start');
+          stepDiv.textContent = 'B' + barNum;
+          stepDiv.title = 'Bar ' + barNum;
+        } else if (s % 4 === 0) {
+          stepDiv.classList.add('beat-start');
+          stepDiv.textContent = String(beatInBar);
+          stepDiv.title = 'Bar ' + barNum + ', Beat ' + beatInBar;
         } else {
-          visCtx.fillStyle = '#00ff66'; // Green
+          stepDiv.textContent = '·';
         }
-        visCtx.fillRect(x, segY, barWidth, 2);
-      }
 
-      // Draw peak dot
-      if (peaks[i] > 1) {
-        visCtx.fillStyle = '#ffffff';
-        visCtx.fillRect(x, visCanvas.height - peaks[i] - 2, barWidth, 1.5);
+        rulerEl.appendChild(stepDiv);
       }
     }
-  }
 
-  function startVisualizer() {
-    if (!visCtx || !visCanvas || visAnimId) return;
-    visAnimId = requestAnimationFrame(renderVisualizerFrame);
-  }
+    function renderGrid() {
+      if (!gridEl) return;
+      gridEl.replaceChildren();
 
-  function stopVisualizer() {
-    if (visAnimId) {
-      cancelAnimationFrame(visAnimId);
-      visAnimId = null;
+      const totalSteps = state.bars * STEPS_PER_BAR;
+      const currentTrack = state.tracks[activeTrackIdx];
+      if (!currentTrack) return;
+
+      if (scrollViewport) {
+        scrollViewport.className = 'seq-scroll-viewport ' + (currentTrack.colorClass || '');
+      }
+
+      for (let rowIdx = 0; rowIdx < BP.NOTES_COUNT; rowIdx++) {
+        const rowDiv = document.createElement('div');
+        rowDiv.className = 'seq-row';
+        rowDiv.setAttribute('role', 'row');
+        rowDiv.setAttribute('data-note-idx', String(rowIdx));
+
+        for (let s = 0; s < totalSteps; s++) {
+          const cell = document.createElement('button');
+          cell.type = 'button';
+          cell.className = 'seq-cell';
+          cell.setAttribute('role', 'gridcell');
+          cell.setAttribute('data-step', String(s));
+          cell.setAttribute('data-note', String(rowIdx));
+          cell.setAttribute('title', NOTE_NAMES[rowIdx] + ' @ Step ' + (s + 1));
+
+          if (s % 4 === 0) cell.classList.add('beat-start');
+          if (s % STEPS_PER_BAR === 0) cell.classList.add('bar-start');
+
+          if (currentTrack.steps[s] && currentTrack.steps[s][rowIdx]) {
+            cell.classList.add('active');
+            cell.setAttribute('aria-selected', 'true');
+          } else {
+            cell.setAttribute('aria-selected', 'false');
+          }
+
+          rowDiv.appendChild(cell);
+        }
+
+        gridEl.appendChild(rowDiv);
+      }
     }
-    if (visCtx && visCanvas) {
-      visCtx.fillStyle = '#000000';
-      visCtx.fillRect(0, 0, visCanvas.width, visCanvas.height);
+
+    function onCellClick(cell) {
+      const stepIdx = parseInt(cell.getAttribute('data-step'), 10);
+      const noteIdx = parseInt(cell.getAttribute('data-note'), 10);
+      if (!Number.isInteger(stepIdx) || !Number.isInteger(noteIdx)) return;
+
+      const currentTrack = state.tracks[activeTrackIdx];
+      if (!currentTrack) return;
+
+      audio.initAudio();
+
+      if (!currentTrack.steps[stepIdx]) {
+        currentTrack.steps[stepIdx] = new Array(BP.NOTES_COUNT).fill(false);
+      }
+
+      const isActive = !currentTrack.steps[stepIdx][noteIdx];
+      currentTrack.steps[stepIdx][noteIdx] = isActive;
+
+      if (isActive) {
+        cell.classList.add('active');
+        cell.setAttribute('aria-selected', 'true');
+        if (audio.isReady()) {
+          const octaveMult = Math.pow(2, currentTrack.octave - 4);
+          const freq = BASE_OCTAVE4_FREQS[noteIdx] * octaveMult;
+          audio.playSynthVoice(freq, audio.getCurrentTime(), 0.15, currentTrack.instrument, currentTrack.volume, noteIdx);
+        }
+      } else {
+        cell.classList.remove('active');
+        cell.setAttribute('aria-selected', 'false');
+      }
+
+      saveState();
     }
+
+    // --- Track Tabs & Management ---
+    function renderTrackTabs() {
+      if (!trackTabs) return;
+      trackTabs.replaceChildren();
+
+      state.tracks.forEach(function (track, idx) {
+        const isCurrent = idx === activeTrackIdx;
+        const tab = document.createElement('button');
+        tab.type = 'button';
+        tab.setAttribute('role', 'tab');
+        tab.className = 'seq-tab' + (isCurrent ? ' active' : '');
+        tab.setAttribute('data-track-idx', String(idx));
+        tab.id = 'seq-tab-' + idx;
+        tab.setAttribute('aria-selected', isCurrent ? 'true' : 'false');
+        tab.setAttribute('aria-controls', 'seq-matrix-viewport');
+
+        const ind = document.createElement('span');
+        ind.className = 'seq-tab-indicator';
+        ind.textContent = isCurrent ? '► ' : '';
+
+        tab.appendChild(ind);
+        tab.appendChild(document.createTextNode(track.name));
+        trackTabs.appendChild(tab);
+      });
+
+      if (btnAddTrack) {
+        const atMax = state.tracks.length >= MAX_TRACKS;
+        btnAddTrack.disabled = atMax;
+        btnAddTrack.classList.toggle('disabled', atMax);
+        btnAddTrack.setAttribute('aria-disabled', atMax ? 'true' : 'false');
+      }
+      if (btnDelTrack) {
+        const atMin = state.tracks.length <= MIN_TRACKS;
+        btnDelTrack.disabled = atMin;
+        btnDelTrack.classList.toggle('disabled', atMin);
+        btnDelTrack.setAttribute('aria-disabled', atMin ? 'true' : 'false');
+      }
+    }
+
+    function updateTrackControlsUI() {
+      if (activeTrackIdx >= state.tracks.length) {
+        activeTrackIdx = Math.max(0, state.tracks.length - 1);
+      }
+      const currentTrack = state.tracks[activeTrackIdx];
+      if (!currentTrack) return;
+
+      if (instSelect) instSelect.value = currentTrack.instrument;
+      if (octaveSelect) octaveSelect.value = String(currentTrack.octave);
+
+      if (btnMute) {
+        btnMute.classList.toggle('active', currentTrack.muted);
+        btnMute.setAttribute('aria-pressed', currentTrack.muted ? 'true' : 'false');
+      }
+      if (btnSolo) {
+        btnSolo.classList.toggle('active', currentTrack.solo);
+        btnSolo.setAttribute('aria-pressed', currentTrack.solo ? 'true' : 'false');
+      }
+
+      renderTrackTabs();
+      renderGrid();
+    }
+
+    function switchActiveTrack(newIdx) {
+      if (newIdx < 0 || newIdx >= state.tracks.length) return;
+      activeTrackIdx = newIdx;
+      updateTrackControlsUI();
+    }
+
+    function addTrack() {
+      if (state.tracks.length >= MAX_TRACKS) return;
+      const newIdx = state.tracks.length;
+      const newTrack = BP.createTrack(newIdx, state.bars);
+      state.tracks.push(newTrack);
+      activeTrackIdx = newIdx;
+      updateTrackControlsUI();
+      saveState();
+      if (statusEl) statusEl.textContent = '► ADDED ' + newTrack.name + ' (TOTAL: ' + state.tracks.length + ')';
+    }
+
+    function removeTrack() {
+      if (state.tracks.length <= MIN_TRACKS) return;
+      const removedName = state.tracks[activeTrackIdx].name;
+      state.tracks.splice(activeTrackIdx, 1);
+      state.tracks.forEach(function (tr, idx) {
+        tr.id = 'track-' + (idx + 1);
+        tr.name = 'Track ' + (idx + 1);
+        tr.colorClass = (BP.TRACK_TEMPLATES[idx] || BP.TRACK_TEMPLATES[0]).colorClass;
+      });
+      if (activeTrackIdx >= state.tracks.length) {
+        activeTrackIdx = state.tracks.length - 1;
+      }
+      updateTrackControlsUI();
+      saveState();
+      if (statusEl) statusEl.textContent = '► REMOVED ' + removedName + ' (REMAINING: ' + state.tracks.length + ')';
+    }
+
+    // --- Bar Management ---
+    function setBarCount(newBars) {
+      newBars = Math.max(MIN_BARS, Math.min(MAX_BARS, newBars));
+      if (newBars === state.bars) return;
+
+      const oldTotalSteps = state.bars * STEPS_PER_BAR;
+      const newTotalSteps = newBars * STEPS_PER_BAR;
+
+      state.bars = newBars;
+
+      state.tracks.forEach(function (track) {
+        if (newTotalSteps > oldTotalSteps) {
+          for (let s = oldTotalSteps; s < newTotalSteps; s++) {
+            track.steps[s] = new Array(BP.NOTES_COUNT).fill(false);
+          }
+        } else {
+          track.steps.length = newTotalSteps;
+        }
+      });
+
+      if (barCountBadge) {
+        barCountBadge.textContent = state.bars + ' / ' + MAX_BARS;
+      }
+
+      renderRuler();
+      renderGrid();
+      saveState();
+
+      if (statusEl) statusEl.textContent = '► BARS UPDATED: ' + state.bars + ' BARS (' + newTotalSteps + ' STEPS)';
+    }
+
+    function importBlueprintString(str) {
+      const decoded = BP.decodeBlueprint(str);
+      stopPlayback();
+
+      state.bars = decoded.bars;
+      bpm = decoded.bpm;
+      state.bpm = bpm;
+      isLooping = decoded.loop;
+      state.loop = isLooping;
+      state.tracks = decoded.tracks;
+      activeTrackIdx = 0;
+
+      if (bpmSlider) bpmSlider.value = String(bpm);
+      if (bpmVal) bpmVal.textContent = String(bpm);
+      if (loopToggle) {
+        loopToggle.classList.toggle('active', isLooping);
+        loopToggle.setAttribute('aria-pressed', isLooping ? 'true' : 'false');
+      }
+      if (barCountBadge) barCountBadge.textContent = state.bars + ' / ' + MAX_BARS;
+
+      renderRuler();
+      updateTrackControlsUI();
+      saveState();
+    }
+
+    function openBlueprintDrawer() {
+      if (!blueprintDrawer) return;
+      blueprintDrawer.hidden = false;
+      blueprintDrawer.setAttribute('aria-hidden', 'false');
+
+      if (blueprintInput) {
+        blueprintInput.value = BP.encodeBlueprint({
+          bars: state.bars,
+          bpm: bpm,
+          loop: isLooping,
+          tracks: state.tracks
+        });
+        blueprintInput.focus();
+        blueprintInput.select();
+      }
+    }
+
+    function closeBlueprintDrawer() {
+      if (!blueprintDrawer) return;
+      blueprintDrawer.hidden = true;
+      blueprintDrawer.setAttribute('aria-hidden', 'true');
+    }
+
+    // --- Persistence ---
+    function saveState() {
+      const dataToSave = {
+        bars: state.bars,
+        bpm: bpm,
+        loop: isLooping,
+        activeTrackIdx: activeTrackIdx,
+        tracks: state.tracks.map(function (t) {
+          return {
+            id: t.id,
+            name: t.name,
+            instrument: t.instrument,
+            octave: t.octave,
+            volume: t.volume,
+            muted: t.muted,
+            solo: t.solo,
+            steps: t.steps
+          };
+        })
+      };
+      const serialized = JSON.stringify(dataToSave);
+      if (storage) {
+        storage.setItem(STORAGE_KEY, serialized);
+      } else {
+        try { localStorage.setItem(STORAGE_KEY, serialized); } catch (e) {}
+      }
+    }
+
+    function loadSavedState() {
+      try {
+        const raw = storage ? storage.getItem(STORAGE_KEY) : localStorage.getItem(STORAGE_KEY);
+        if (!raw) return false;
+        const parsed = JSON.parse(raw);
+        const sanitized = BP.sanitizeSavedState(parsed);
+        if (!sanitized) {
+          if (storage) storage.removeItem(STORAGE_KEY);
+          else localStorage.removeItem(STORAGE_KEY);
+          return false;
+        }
+        state.bars = sanitized.bars;
+        bpm = sanitized.bpm;
+        state.bpm = bpm;
+        isLooping = sanitized.loop;
+        state.loop = isLooping;
+        state.tracks = sanitized.tracks;
+        activeTrackIdx = sanitized.activeTrackIdx;
+        return true;
+      } catch (e) {
+        return false;
+      }
+    }
+
+    function setupEventListeners() {
+      const btnPlay = document.getElementById('music-play');
+      const btnPause = document.getElementById('music-pause');
+      const btnStop = document.getElementById('music-stop');
+
+      if (btnPlay) btnPlay.addEventListener('click', startPlayback);
+      if (btnPause) btnPause.addEventListener('click', pausePlayback);
+      if (btnStop) btnStop.addEventListener('click', stopPlayback);
+
+      if (loopToggle) {
+        loopToggle.addEventListener('click', function () {
+          isLooping = !isLooping;
+          state.loop = isLooping;
+          loopToggle.classList.toggle('active', isLooping);
+          loopToggle.setAttribute('aria-pressed', isLooping ? 'true' : 'false');
+          saveState();
+        });
+      }
+
+      if (bpmSlider) {
+        bpmSlider.addEventListener('input', function (e) {
+          const parsedBpm = parseInt(e.target.value, 10);
+          if (Number.isFinite(parsedBpm)) {
+            bpm = Math.max(BP.MIN_BPM, Math.min(BP.MAX_BPM, parsedBpm));
+            state.bpm = bpm;
+            if (bpmVal) bpmVal.textContent = String(bpm);
+            saveState();
+          }
+        });
+      }
+
+      if (volSlider) {
+        volSlider.addEventListener('input', function (e) {
+          const parsed = parseFloat(e.target.value);
+          if (Number.isFinite(parsed)) {
+            audio.setMasterVolume(Math.max(0, Math.min(1, parsed / 100)));
+          }
+        });
+      }
+
+      if (gridEl) {
+        gridEl.addEventListener('click', function (e) {
+          const cell = e.target && e.target.closest ? e.target.closest('.seq-cell') : null;
+          if (cell && gridEl.contains(cell)) {
+            onCellClick(cell);
+          }
+        });
+      }
+
+      if (btnAddBar) btnAddBar.addEventListener('click', function () { setBarCount(state.bars + 1); });
+      if (btnDelBar) btnDelBar.addEventListener('click', function () { setBarCount(state.bars - 1); });
+
+      if (btnClear) {
+        btnClear.addEventListener('click', function () {
+          const currentTrack = state.tracks[activeTrackIdx];
+          if (!currentTrack) return;
+          currentTrack.steps = BP.createEmptySteps(state.bars * STEPS_PER_BAR);
+          renderGrid();
+          saveState();
+          if (statusEl) statusEl.textContent = '⌧ CLEARED STEPS IN ' + currentTrack.name;
+        });
+      }
+
+      if (btnAddTrack) btnAddTrack.addEventListener('click', addTrack);
+      if (btnDelTrack) btnDelTrack.addEventListener('click', removeTrack);
+
+      if (trackTabs) {
+        trackTabs.addEventListener('click', function (e) {
+          const tab = e.target.closest('.seq-tab');
+          if (tab && tab.hasAttribute('data-track-idx')) {
+            const idx = parseInt(tab.getAttribute('data-track-idx'), 10);
+            switchActiveTrack(idx);
+          }
+        });
+      }
+
+      if (instSelect) {
+        instSelect.addEventListener('change', function (e) {
+          const t = state.tracks[activeTrackIdx];
+          if (t && BP.VALID_INSTRUMENTS.includes(e.target.value)) {
+            t.instrument = e.target.value;
+            saveState();
+          }
+        });
+      }
+
+      if (octaveSelect) {
+        octaveSelect.addEventListener('change', function (e) {
+          const t = state.tracks[activeTrackIdx];
+          const oct = parseInt(e.target.value, 10);
+          if (t && Number.isInteger(oct) && oct >= BP.MIN_OCTAVE && oct <= BP.MAX_OCTAVE) {
+            t.octave = oct;
+            saveState();
+          }
+        });
+      }
+
+      if (btnMute) {
+        btnMute.addEventListener('click', function () {
+          const t = state.tracks[activeTrackIdx];
+          if (!t) return;
+          t.muted = !t.muted;
+          btnMute.classList.toggle('active', t.muted);
+          btnMute.setAttribute('aria-pressed', t.muted ? 'true' : 'false');
+          saveState();
+        });
+      }
+
+      if (btnSolo) {
+        btnSolo.addEventListener('click', function () {
+          const t = state.tracks[activeTrackIdx];
+          if (!t) return;
+          t.solo = !t.solo;
+          btnSolo.classList.toggle('active', t.solo);
+          btnSolo.setAttribute('aria-pressed', t.solo ? 'true' : 'false');
+          saveState();
+        });
+      }
+
+      if (btnBlueprint) btnBlueprint.addEventListener('click', openBlueprintDrawer);
+      if (blueprintClose) blueprintClose.addEventListener('click', closeBlueprintDrawer);
+
+      if (blueprintCopy) {
+        blueprintCopy.addEventListener('click', function () {
+          if (!blueprintInput) return;
+          blueprintInput.select();
+          if (navigator.clipboard) {
+            navigator.clipboard.writeText(blueprintInput.value).then(function () {
+              blueprintCopy.textContent = '✓ COPIED!';
+              setTimeout(function () {
+                blueprintCopy.textContent = '⎘ Copy String';
+              }, 1500);
+            }).catch(function () {});
+          }
+        });
+      }
+
+      if (blueprintLoad) {
+        blueprintLoad.addEventListener('click', function () {
+          if (!blueprintInput) return;
+          try {
+            importBlueprintString(blueprintInput.value);
+            closeBlueprintDrawer();
+            if (statusEl) statusEl.textContent = '► BLUEPRINT LOADED SUCCESSFULLY';
+          } catch (err) {
+            alert('Error loading blueprint: ' + err.message);
+          }
+        });
+      }
+
+      window.addEventListener('keydown', function (e) {
+        if (e.code !== 'Space') return;
+        const playerPanel = document.getElementById('music-player');
+        if (!playerPanel || playerPanel.classList.contains('window-closed') || playerPanel.classList.contains('window-minimized')) {
+          return;
+        }
+        if (document.body && document.body.classList.contains('mode-desktop') && !playerPanel.classList.contains('window-focused')) {
+          return;
+        }
+        const target = e.target;
+        if (target === document.body || (target && target.closest && target.closest('#music-player'))) {
+          const tag = target && target.tagName;
+          if (tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT' && tag !== 'BUTTON') {
+            e.preventDefault();
+            if (isPlaying) {
+              pausePlayback();
+            } else {
+              startPlayback();
+            }
+          }
+        }
+      });
+    }
+
+    setupEventListeners();
+
+    if (!loadSavedState()) {
+      state.tracks = [BP.createTrack(0, state.bars)];
+    }
+
+    if (barCountBadge) barCountBadge.textContent = state.bars + ' / ' + MAX_BARS;
+    if (bpmSlider) bpmSlider.value = String(bpm);
+    if (bpmVal) bpmVal.textContent = String(bpm);
+    if (loopToggle) {
+      loopToggle.classList.toggle('active', isLooping);
+      loopToggle.setAttribute('aria-pressed', isLooping ? 'true' : 'false');
+    }
+
+    renderRuler();
+    updateTrackControlsUI();
+    audio.stopVisualizer();
   }
 
-  // Draw initial idle frame if canvas exists, but do not schedule active loop
-  if (visCtx && visCanvas) {
-    stopVisualizer();
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
   }
 })();

@@ -6,12 +6,7 @@
   DESCRIPTION: Left-column feed rendering cards for the 3 most recent blog dispatches.
   ==============================================================
 #}
-<section class="panel desktop-window" id="recent-posts"
-         data-app-id="recent-posts"
-         data-app-title="Blog Bulletins"
-         data-app-icon="🗎"
-         data-default-x="530"
-         data-default-y="220">
+<section class="panel" id="recent-posts">
   <div class="panel-header">{{ config.extra.strings.header_posts | default(value="★ Recent Blog Posts & Bulletins ★") }}</div>
   <div class="panel-body">
     {% set blog_section = get_section(path="blog/_index.md") %}

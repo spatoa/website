@@ -29,14 +29,6 @@
   const Y_BASE_RATIO = (CONFIG && CONFIG.WORLD && CONFIG.WORLD.Y_BASE_RATIO) || 0.72;
   const A_MAX_RATIO = (CONFIG && CONFIG.WORLD && CONFIG.WORLD.A_MAX_RATIO) || 0.36;
 
-  /**
-   * Factory creating a continuous procedural dune world instance.
-   *
-   * @param {number} masterSeed - Base PRNG seed
-   * @param {number|function(): number} viewportHeightOrGetter - Height or dynamic getter for height
-   * @param {number} ballRadius - Radius of the golf ball for cup geometry sizing
-   * @returns {Object} World query API
-   */
   function createTerrainWorld(masterSeed, viewportHeightOrGetter, ballRadius) {
     const cupWidth = 2.5 * ballRadius;
     const cupDepth = 3.0 * ballRadius;
@@ -49,31 +41,22 @@
       return Number(viewportHeightOrGetter) || 270.0;
     }
 
-    // Cache normalized noise values (-1.0 to 1.0) so control points can scale dynamically on resize
+    const MAX_NOISE_CACHE = 2048;
+    const MAX_HOLE_CACHE = 512;
     const noiseCache = new Map();
 
-    /**
-     * Retrieves or generates the normalized noise value for control point index.
-     *
-     * @param {number} idx - Control point integer index
-     * @returns {number} Normalized noise in [-1, 1]
-     */
     function getControlPointNoise(idx) {
       if (noiseCache.has(idx)) return noiseCache.get(idx);
       const seed = hash32(masterSeed, idx);
       const prng = mulberry32(seed);
       const noise = prng() * 2.0 - 1.0;
+      if (noiseCache.size >= MAX_NOISE_CACHE) {
+        noiseCache.delete(noiseCache.keys().next().value);
+      }
       noiseCache.set(idx, noise);
       return noise;
     }
 
-    /**
-     * Computes the Y elevation of a spline control point.
-     * Dynamically accounts for the active viewport height to support seamless resizing.
-     *
-     * @param {number} idx - Control point integer index
-     * @returns {number} World Y coordinate
-     */
     function getControlPointY(idx) {
       const vh = getViewportHeight();
       const yBase = vh * Y_BASE_RATIO;
@@ -85,12 +68,6 @@
       return yBase + noise * amplitude;
     }
 
-    /**
-     * Evaluates raw Catmull-Rom spline ground elevation at world X coordinate.
-     *
-     * @param {number} worldX - World X coordinate
-     * @returns {number} Continuous ground Y elevation
-     */
     function getRawSplineElevation(worldX) {
       const idx = Math.floor(worldX / CONTROL_POINT_SPACING_DX);
       const t = (worldX - idx * CONTROL_POINT_SPACING_DX) / CONTROL_POINT_SPACING_DX;
@@ -101,12 +78,6 @@
       return evaluateCatmullRom(p0, p1, p2, p3, t);
     }
 
-    /**
-     * Evaluates raw Catmull-Rom spline slope (dy/dx) at world X coordinate.
-     *
-     * @param {number} worldX - World X coordinate
-     * @returns {number} Instantaneous slope dy/dx
-     */
     function getRawSplineSlope(worldX) {
       const idx = Math.floor(worldX / CONTROL_POINT_SPACING_DX);
       const t = (worldX - idx * CONTROL_POINT_SPACING_DX) / CONTROL_POINT_SPACING_DX;
@@ -117,41 +88,23 @@
       return evaluateCatmullRomSlope(p0, p1, p2, p3, t, CONTROL_POINT_SPACING_DX);
     }
 
-    // Cache hole layout metadata
     const holeCache = new Map();
+    let cachedWidth = null;
+    let cachedHeight = null;
 
-    /**
-     * Computes or retrieves deterministic hole metadata: teeX, cupX, cupY, distance, and cactus.
-     * Continuous Hole Chaining: The tee of Hole N is strictly positioned at the cup of Hole N-1.
-     *
-     * @param {number} h - 1-based hole index
-     * @param {number} [viewportWidth=470] - Simulation viewport width
-     * @returns {Object} Hole metadata object
-     */
-    function getHoleInfo(h, viewportWidth) {
-      if (holeCache.has(h)) return holeCache.get(h);
-
-      let teeX = 60.0;
-      if (h > 1) {
-        const prev = getHoleInfo(h - 1, viewportWidth);
-        teeX = prev.cupX; // Tee of Hole N is EXACTLY at the cup of Hole N-1
-      }
-
-      const seedH = hash32(masterSeed, h);
+    function buildSingleHole(idx, teeX, w) {
+      const seedH = hash32(masterSeed, idx);
       const prng = mulberry32(seedH);
 
-      const w = viewportWidth || 470;
       const minDist = w * 0.65;
       const maxDist = w * 0.82;
       const holeDist = minDist + prng() * (maxDist - minDist);
       const cupX = teeX + holeDist;
       const cupY = getRawSplineElevation(cupX);
 
-      // Procedural vegetation strictly on flat plateaus (|slope| <= 0.08)
-      // Rare desert anomaly: milestone holes (100, 200, 500) or ~2.5% chance after hole 25
       let cactus = null;
-      const isMilestone = (h === 100 || h === 200 || h === 500);
-      const isRandomRare = (h >= 25 && prng() < 0.025);
+      const isMilestone = (idx === 100 || idx === 200 || idx === 500);
+      const isRandomRare = (idx >= 25 && prng() < 0.025);
       const hasCactus = isMilestone || isRandomRare;
 
       if (hasCactus) {
@@ -177,27 +130,53 @@
         }
       }
 
-      const info = {
-        holeIndex: h,
+      return {
+        holeIndex: idx,
         teeX: teeX,
         cupX: cupX,
         cupY: cupY,
         holeDist: holeDist,
         cactus: cactus
       };
-
-      holeCache.set(h, info);
-      return info;
     }
 
     /**
-     * Computes continuous surface elevation with smooth Hermite green flattening at cups.
-     *
-     * @param {number} worldX - World X coordinate
-     * @param {number} activeHoleIndex - Current hole index
-     * @param {number} [viewportWidth=470] - Simulation viewport width
-     * @returns {number} Surface elevation Y
+     * Computes or retrieves deterministic hole metadata iteratively (prevents stack overflow at high hole indices).
+     * Invalidates cache if viewport dimensions change.
      */
+    function getHoleInfo(h, viewportWidth) {
+      const targetH = Math.max(1, Math.floor(Number(h) || 1));
+      const w = viewportWidth || 470;
+      const vh = getViewportHeight();
+
+      if (cachedWidth !== w || cachedHeight !== vh) {
+        holeCache.clear();
+        cachedWidth = w;
+        cachedHeight = vh;
+      }
+
+      if (holeCache.has(targetH)) {
+        return holeCache.get(targetH);
+      }
+
+      let startH = targetH;
+      while (startH > 1 && !holeCache.has(startH - 1)) {
+        startH--;
+      }
+
+      let teeX = startH === 1 ? 60.0 : holeCache.get(startH - 1).cupX;
+      for (let cur = startH; cur <= targetH; cur++) {
+        const info = buildSingleHole(cur, teeX, w);
+        if (holeCache.size >= MAX_HOLE_CACHE) {
+          holeCache.delete(holeCache.keys().next().value);
+        }
+        holeCache.set(cur, info);
+        teeX = info.cupX;
+      }
+
+      return holeCache.get(targetH);
+    }
+
     function getDuneElevation(worldX, activeHoleIndex, viewportWidth) {
       let elev = getRawSplineElevation(worldX);
 
@@ -220,15 +199,6 @@
       return elev;
     }
 
-    /**
-     * Computes physical elevation with U-trench cavity cutout for ONLY the active target cup.
-     * The previous hole (now the tee) has zero trench (it is smooth continuous sand).
-     *
-     * @param {number} worldX - World X coordinate
-     * @param {number} activeHoleIndex - Current hole index
-     * @param {number} [viewportWidth=470] - Simulation viewport width
-     * @returns {number} Physical solid ground elevation Y
-     */
     function getPhysicalElevation(worldX, activeHoleIndex, viewportWidth) {
       const hCur = getHoleInfo(activeHoleIndex, viewportWidth);
       const distFromCup = Math.abs(worldX - hCur.cupX);
@@ -238,14 +208,6 @@
       return getDuneElevation(worldX, activeHoleIndex, viewportWidth);
     }
 
-    /**
-     * Computes unit surface normal and tangent vectors using finite-difference sampling.
-     *
-     * @param {number} worldX - World X coordinate
-     * @param {number} activeHoleIndex - Current hole index
-     * @param {number} [viewportWidth=470] - Simulation viewport width
-     * @returns {Object} { tx, ty, nx, ny, slope }
-     */
     function getSurfaceNormal(worldX, activeHoleIndex, viewportWidth) {
       const hCur = getHoleInfo(activeHoleIndex, viewportWidth);
       const distFromCup = Math.abs(worldX - hCur.cupX);

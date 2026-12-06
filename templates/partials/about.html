@@ -6,12 +6,7 @@
   DESCRIPTION: Left-column profile panel wrapping the author profile card with retro bevel chrome.
   ==============================================================
 #}
-<section class="panel desktop-window" id="about"
-         data-app-id="about"
-         data-app-title="Operator Profile"
-         data-app-icon="☺"
-         data-default-x="120"
-         data-default-y="50">
+<section class="panel" id="about">
   <div class="panel-header">{{ config.extra.strings.header_about | default(value="★ About Me / Operator Profile ★") }}</div>
   <div class="panel-body">
     {% include "partials/about_profile_card.html" %}

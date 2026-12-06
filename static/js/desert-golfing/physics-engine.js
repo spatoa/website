@@ -21,7 +21,6 @@
   const GRAVITY_Y = P.GRAVITY_Y || 560.0;
   const AIR_DRAG_CD = P.AIR_DRAG_CD || 0.001;
   const RESTITUTION_E = P.RESTITUTION_E || 0.20;
-  const MU_K = P.MU_K || 0.45;
   const MU_S = P.MU_S || 0.62;
   const V_THRESHOLD = P.V_THRESHOLD || 8.0;
   const BOUNCE_MIN_SPEED = P.BOUNCE_MIN_SPEED || 140.0;

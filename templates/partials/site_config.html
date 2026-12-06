@@ -3,11 +3,7 @@
   PARTIAL: templates/partials/site_config.html
   ENVIRONMENT: Shared Global
   INCLUDED BY: templates/base.html, templates/desktop.html
-  DESCRIPTION: Injects site metadata and configuration values into the DOM for client script discovery.
+  DESCRIPTION: Injects site metadata as inert JSON data for client script discovery.
   ==============================================================
 #}
-<script>
-  window.SITE_CONFIG = {
-    defaultTheme: "{{ config.extra.default_theme }}"
-  };
-</script>
+<script id="site-config-data" type="application/json">{"defaultTheme": {{ config.extra.default_theme | default(value="windows") | json_encode() | safe }}}</script>

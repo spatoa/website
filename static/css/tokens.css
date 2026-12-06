@@ -15,9 +15,7 @@
     --panel-header-text: #ffffff;
     --text-primary: #1a1a1a;
     --text-muted: #555555;
-    --term-bg: #070d07;
     --term-green: #008f11;
-    --term-cyan: #0284c7;
     --bevel-light: #ffffff;
     --bevel-dark: #7a7265;
     --accent-gold: #b45309;
@@ -55,6 +53,43 @@
     --item-selected-color: #ffffff;
     --start-sidebar-bg: linear-gradient(180deg, #1b3a4b 0%, #0d212d 65%, #051016 100%);
     --start-sidebar-accent: #00ff66;
+
+    /* Component Surface & Control Tokens */
+    --nav-bg: #e8e4da;
+    --nav-border: #9e978b;
+    --control-bg: #d4d0c8;
+    --control-color: #000000;
+    --control-border: var(--bevel-light);
+    --control-hover-bg: #e8e4dc;
+    --control-hover-color: #0a246a;
+    --control-active-bg: #b8b4ac;
+    --input-bg: #ffffff;
+    --input-color: #000000;
+    --input-border: var(--bevel-dark);
+    --well-bg: #f0ece3;
+    --well-border: var(--bevel-dark);
+    --surface-subtle: #e8e4da;
+    --divider-dotted: #b0a89a;
+    --tag-bg: #e8e4dc;
+    --tag-border: #b8b0a4;
+    --tag-color: var(--link-color);
+    --code-bg: #ece8df;
+    --code-border: #d0c8b8;
+    --code-color: var(--accent-red);
+    --heading-color: #1b3a4b;
+    --stamp-bg: #e5e0d4;
+    --stamp-border: #b5ad9e;
+    --stamp-color: #2b3a4a;
+    --avatar-bg: #e8e4da;
+    --avatar-border: var(--bevel-dark);
+    --avatar-caption-bg: #1b3a4b;
+    --avatar-caption-color: #ffffff;
+    --window-btn-bg: #d4d0c8;
+    --window-btn-color: #000000;
+    --footer-color: #555555;
+    --search-clear-color: #666666;
+    --search-clear-hover: #b91c1c;
+    --blockquote-bg: #f0ece3;
 }
 
 /* 2. Windows Classic / Silver (Light Workstation) */
@@ -70,9 +105,7 @@ html[data-theme="windows"], :root[data-theme="windows"], [data-theme="windows"] 
     --panel-header-text: #ffffff;
     --text-primary: #000000;
     --text-muted: #444444;
-    --term-bg: #000000;
     --term-green: #008000;
-    --term-cyan: #0000ee;
     --bevel-light: #ffffff;
     --bevel-dark: #808080;
     --accent-gold: #cc8800;
@@ -109,6 +142,42 @@ html[data-theme="windows"], :root[data-theme="windows"], [data-theme="windows"] 
     --item-selected-color: #ffffff;
     --start-sidebar-bg: linear-gradient(180deg, #0a246a 0%, #1c52b8 60%, #001f5c 100%);
     --start-sidebar-accent: #00ff66;
+
+    --nav-bg: #ece9d8;
+    --nav-border: #808080;
+    --control-bg: #d4d0c8;
+    --control-color: #000000;
+    --control-border: var(--bevel-light);
+    --control-hover-bg: #e8e4dc;
+    --control-hover-color: #0a246a;
+    --control-active-bg: #b8b4ac;
+    --input-bg: #ffffff;
+    --input-color: #000000;
+    --input-border: #ffffff;
+    --well-bg: #d4d0c8;
+    --well-border: var(--bevel-dark);
+    --surface-subtle: #d4d0c8;
+    --divider-dotted: #a0a0a0;
+    --tag-bg: #e8e4dc;
+    --tag-border: #b8b0a4;
+    --tag-color: var(--link-color);
+    --code-bg: #ece8df;
+    --code-border: #d0c8b8;
+    --code-color: var(--accent-red);
+    --heading-color: #0a246a;
+    --stamp-bg: #d4d0c8;
+    --stamp-border: #808080;
+    --stamp-color: #000000;
+    --avatar-bg: #d4d0c8;
+    --avatar-border: var(--bevel-dark);
+    --avatar-caption-bg: #0a246a;
+    --avatar-caption-color: #ffffff;
+    --window-btn-bg: #d4d0c8;
+    --window-btn-color: #000000;
+    --footer-color: #444444;
+    --search-clear-color: #666666;
+    --search-clear-hover: #cc0000;
+    --blockquote-bg: #f0ece3;
 }
 
 /* 3. Midnight High-Contrast (Clean Accessible Dark Mode) */
@@ -124,9 +193,7 @@ html[data-theme="midnight"], :root[data-theme="midnight"], [data-theme="midnight
     --panel-header-text: #ffffff;
     --text-primary: #f8fafc;
     --text-muted: #94a3b8;
-    --term-bg: #02060b;
     --term-green: #22c55e;
-    --term-cyan: #38bdf8;
     --bevel-light: #475569;
     --bevel-dark: #0f172a;
     --accent-gold: #f59e0b;
@@ -164,6 +231,42 @@ html[data-theme="midnight"], :root[data-theme="midnight"], [data-theme="midnight
     --item-selected-color: #ffffff;
     --start-sidebar-bg: linear-gradient(180deg, #1e3a5f 0%, #0f172a 65%, #050811 100%);
     --start-sidebar-accent: #38bdf8;
+
+    --nav-bg: #111827;
+    --nav-border: #374151;
+    --control-bg: #1f2937;
+    --control-color: #f8fafc;
+    --control-border: #475569;
+    --control-hover-bg: #334155;
+    --control-hover-color: #38bdf8;
+    --control-active-bg: #0f172a;
+    --input-bg: #1e293b;
+    --input-color: #f8fafc;
+    --input-border: #475569;
+    --well-bg: #0b0f17;
+    --well-border: #334155;
+    --surface-subtle: #111827;
+    --divider-dotted: #334155;
+    --tag-bg: #1e293b;
+    --tag-border: #334155;
+    --tag-color: #38bdf8;
+    --code-bg: #1e293b;
+    --code-border: #334155;
+    --code-color: #f43f5e;
+    --heading-color: #93c5fd;
+    --stamp-bg: #0f1c30;
+    --stamp-border: #1a365d;
+    --stamp-color: #a8c4e4;
+    --avatar-bg: #0f172a;
+    --avatar-border: #334155;
+    --avatar-caption-bg: #000000;
+    --avatar-caption-color: #22c55e;
+    --window-btn-bg: #1f2937;
+    --window-btn-color: #f8fafc;
+    --footer-color: #94a3b8;
+    --search-clear-color: #94a3b8;
+    --search-clear-hover: #f87171;
+    --blockquote-bg: #111827;
 }
 
 /* 4. Cyber-Y2K (Electric Lime & Cyber Violet Dark Mode) */
@@ -179,9 +282,7 @@ html[data-theme="cyber-y2k"], :root[data-theme="cyber-y2k"], [data-theme="cyber-
     --panel-header-text: #00ff80;
     --text-primary: #e6f1ff;
     --text-muted: #8892b0;
-    --term-bg: #02070c;
     --term-green: #00ff80;
-    --term-cyan: #00e5ff;
     --bevel-light: #00ff80;
     --bevel-dark: #2a0845;
     --accent-gold: #ff007f;
@@ -219,6 +320,42 @@ html[data-theme="cyber-y2k"], :root[data-theme="cyber-y2k"], [data-theme="cyber-
     --item-selected-color: #000000;
     --start-sidebar-bg: linear-gradient(180deg, #7928ca 0%, #2a0845 60%, #00ff80 100%);
     --start-sidebar-accent: #00ff80;
+
+    --nav-bg: #0f1622;
+    --nav-border: #00ff80;
+    --control-bg: #131c2b;
+    --control-color: #00ff80;
+    --control-border: #00ff80;
+    --control-hover-bg: #00ff80;
+    --control-hover-color: #000000;
+    --control-active-bg: #0b111a;
+    --input-bg: #090e16;
+    --input-color: #00ff80;
+    --input-border: #00ff80;
+    --well-bg: #0c131d;
+    --well-border: #00ff80;
+    --surface-subtle: #0f1622;
+    --divider-dotted: #1a2736;
+    --tag-bg: #0f1622;
+    --tag-border: #00ff80;
+    --tag-color: #00ff80;
+    --code-bg: #0b111a;
+    --code-border: #00ff80;
+    --code-color: #00ff80;
+    --heading-color: #00ff80;
+    --stamp-bg: #131c2b;
+    --stamp-border: #00ff80;
+    --stamp-color: #00ff80;
+    --avatar-bg: #0b111a;
+    --avatar-border: #00ff80;
+    --avatar-caption-bg: #7928ca;
+    --avatar-caption-color: #00ff80;
+    --window-btn-bg: #162032;
+    --window-btn-color: #00ff80;
+    --footer-color: #8892b0;
+    --search-clear-color: #00ff80;
+    --search-clear-hover: #ff3366;
+    --blockquote-bg: #0f1622;
 }
 
 /* 5. Web 2.0 Candy (Glossy Aqua, Sky Blue & Tangerine) */
@@ -234,9 +371,7 @@ html[data-theme="candy-2000"], :root[data-theme="candy-2000"], [data-theme="cand
     --panel-header-text: #ffffff;
     --text-primary: #0f172a;
     --text-muted: #475569;
-    --term-bg: #0c1a2e;
     --term-green: #10b981;
-    --term-cyan: #06b6d4;
     --bevel-light: #ffffff;
     --bevel-dark: #38bdf8;
     --accent-gold: #ea580c;
@@ -273,6 +408,42 @@ html[data-theme="candy-2000"], :root[data-theme="candy-2000"], [data-theme="cand
     --item-selected-color: #ffffff;
     --start-sidebar-bg: linear-gradient(180deg, #38bdf8 0%, #0284c7 60%, #0369a1 100%);
     --start-sidebar-accent: #ea580c;
+
+    --nav-bg: #f0f9ff;
+    --nav-border: #38bdf8;
+    --control-bg: #e0f2fe;
+    --control-color: #0284c7;
+    --control-border: #38bdf8;
+    --control-hover-bg: #38bdf8;
+    --control-hover-color: #ffffff;
+    --control-active-bg: #bae6fd;
+    --input-bg: #ffffff;
+    --input-color: #0f172a;
+    --input-border: #38bdf8;
+    --well-bg: #e0f2fe;
+    --well-border: #38bdf8;
+    --surface-subtle: #f0f9ff;
+    --divider-dotted: #bae6fd;
+    --tag-bg: #e0f2fe;
+    --tag-border: #38bdf8;
+    --tag-color: #0284c7;
+    --code-bg: #e0f2fe;
+    --code-border: #38bdf8;
+    --code-color: #0284c7;
+    --heading-color: #0284c7;
+    --stamp-bg: #dbeafe;
+    --stamp-border: #38bdf8;
+    --stamp-color: #0369a1;
+    --avatar-bg: #e0f2fe;
+    --avatar-border: #38bdf8;
+    --avatar-caption-bg: #0284c7;
+    --avatar-caption-color: #ffffff;
+    --window-btn-bg: #e0f2fe;
+    --window-btn-color: #0284c7;
+    --footer-color: #475569;
+    --search-clear-color: #475569;
+    --search-clear-hover: #e11d48;
+    --blockquote-bg: #f0f9ff;
 }
 
 /* 6. Scene Kid / Emo (Hot Pink & Acid Black Neon) */
@@ -288,9 +459,7 @@ html[data-theme="scene-punk"], :root[data-theme="scene-punk"], [data-theme="scen
     --panel-header-text: #ffffff;
     --text-primary: #ffffff;
     --text-muted: #aaaaaa;
-    --term-bg: #000000;
     --term-green: #39ff14;
-    --term-cyan: #00ffff;
     --bevel-light: #ff69b4;
     --bevel-dark: #4a0028;
     --accent-gold: #ffff00;
@@ -327,5 +496,40 @@ html[data-theme="scene-punk"], :root[data-theme="scene-punk"], [data-theme="scen
     --item-selected-color: #000000;
     --start-sidebar-bg: linear-gradient(180deg, #ff1493 0%, #880055 60%, #000000 100%);
     --start-sidebar-accent: #ff69b4;
-}
 
+    --nav-bg: #1a1a1a;
+    --nav-border: #ff1493;
+    --control-bg: #222222;
+    --control-color: #ff69b4;
+    --control-border: #ff1493;
+    --control-hover-bg: #ff1493;
+    --control-hover-color: #000000;
+    --control-active-bg: #141414;
+    --input-bg: #000000;
+    --input-color: #ff69b4;
+    --input-border: #ff1493;
+    --well-bg: #141414;
+    --well-border: #ff1493;
+    --surface-subtle: #181818;
+    --divider-dotted: #333333;
+    --tag-bg: #222222;
+    --tag-border: #ff1493;
+    --tag-color: #ff69b4;
+    --code-bg: #222222;
+    --code-border: #ff1493;
+    --code-color: #ff69b4;
+    --heading-color: #ff1493;
+    --stamp-bg: #1e1e1e;
+    --stamp-border: #ff1493;
+    --stamp-color: #ff69b4;
+    --avatar-bg: #141414;
+    --avatar-border: #ff1493;
+    --avatar-caption-bg: #ff1493;
+    --avatar-caption-color: #ffffff;
+    --window-btn-bg: #222222;
+    --window-btn-color: #ff69b4;
+    --footer-color: #aaaaaa;
+    --search-clear-color: #aaaaaa;
+    --search-clear-hover: #ff0055;
+    --blockquote-bg: #1f1f1f;
+}

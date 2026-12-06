@@ -1,100 +1,27 @@
 /* ==============================================
-   WINAMP_MINI.EXE AUDIO PLAYER STYLING
+   WINAMP_MINI.EXE AUDIO PLAYER & SEQUENCER STYLING
    ============================================== */
 .winamp-window {
     background: #1e242b;
     border: 2px outset #5a6575;
     box-shadow: 2px 2px 5px rgba(0, 0, 0, 0.6);
+    max-width: 100%;
+    width: 100%;
+    box-sizing: border-box;
+    overflow: hidden;
 }
 
-.winamp-titlebar {
-    background: linear-gradient(90deg, #101820 0%, #283747 60%, #101820 100%);
-    color: #d5dbdb;
-    padding: 2px 6px;
-    font-weight: bold;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    font-size: 10px;
-    letter-spacing: 0.5px;
-    border-bottom: 1px solid #000;
-}
-
-[data-theme="cyber-y2k"] .winamp-titlebar {
-    background: linear-gradient(90deg, #162032 0%, #2a0845 60%, #162032 100%);
-}
-
-[data-theme="candy-2000"] .winamp-titlebar {
-    background: linear-gradient(90deg, #0369a1 0%, #0284c7 60%, #0369a1 100%);
-}
-
-[data-theme="scene-punk"] .winamp-titlebar {
-    background: linear-gradient(90deg, #222222 0%, #880055 60%, #222222 100%);
-}
-
-.winamp-title {
-    color: #00e5ff;
-    font-family: "Lucida Console", monospace;
-}
-
-.winamp-panel-body,
-.winamp-body {
+.winamp-panel-body {
     padding: 6px;
     background: #11171d;
     border: 2px inset var(--bevel-dark);
-}
-
-.winamp-display {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    background: #000000;
-    border: 2px inset var(--bevel-dark);
-    padding: 4px 6px;
-    margin-bottom: 6px;
-}
-
-.winamp-time-box {
-    background: #0d1a0d;
-    border: 1px solid #1a331a;
-    padding: 2px 4px;
-    font-family: "Lucida Console", monospace;
-    font-size: 13px;
-    font-weight: bold;
-    color: #00ff66;
-    text-shadow: 0 0 5px #00ff66;
-}
-
-.winamp-track-marquee-box {
-    flex: 1;
+    max-width: 100%;
+    box-sizing: border-box;
     overflow: hidden;
-    white-space: nowrap;
-    background: #000;
 }
 
-.winamp-marquee {
-    color: #00ff66;
-    font-family: "Lucida Console", monospace;
-    font-size: 10px;
-    letter-spacing: 0.5px;
-    display: inline-block;
-    animation: winampScroll 14s linear infinite;
-}
 
-@keyframes winampScroll {
-    0% { transform: translateX(100%); }
-    100% { transform: translateX(-100%); }
-}
-
-.winamp-bitrate {
-    font-family: "Lucida Console", monospace;
-    font-size: 9px;
-    color: #ffcc00;
-    background: #201a00;
-    border: 1px solid #4d3d00;
-    padding: 1px 4px;
-}
-
+/* --- Mini Spectrum Visualizer --- */
 .winamp-vis-container {
     background: #000;
     border: 2px inset var(--bevel-dark);
@@ -109,27 +36,35 @@
     background: #000;
 }
 
+/* --- Master Transport Controls --- */
 .winamp-controls {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    gap: 8px;
+    flex-wrap: wrap;
+    gap: 4px;
     background: #232d38;
     border: 1px outset #546577;
-    padding: 4px 6px;
+    padding: 3px 5px;
+    margin-bottom: 5px;
+    max-width: 100%;
+    box-sizing: border-box;
 }
 
 .winamp-btns {
     display: flex;
     gap: 3px;
+    align-items: center;
 }
 
 .winamp-btn {
-    padding: 2px 7px;
+    padding: 2px 6px;
     font-size: 9px;
     background: #344252;
     color: #e0f7fa;
     border: 1px outset #607d8b;
+    font-family: "Lucida Console", monospace;
+    cursor: pointer;
 }
 
 .winamp-btn:hover {
@@ -142,24 +77,528 @@
     background: #263238;
 }
 
+.seq-toggle-btn.active {
+    background: #00796b;
+    color: #00ffcc;
+    border: 1px inset #004d40;
+    font-weight: bold;
+    text-shadow: 0 0 4px #00ffcc;
+}
+
+.winamp-tempo-box {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+}
+
+.seq-bpm-slider {
+    width: 52px;
+}
+
 .winamp-volume-box {
     display: flex;
     align-items: center;
     gap: 4px;
 }
 
-.vol-label {
+.vol-label,
+.seq-label {
     font-family: "Lucida Console", monospace;
     font-size: 9px;
     color: #a0b2c6;
     font-weight: bold;
 }
 
+.seq-val-badge {
+    font-family: "Lucida Console", monospace;
+    font-size: 9px;
+    background: #0d1a0d;
+    color: #00ff66;
+    border: 1px solid #1a331a;
+    padding: 1px 3px;
+    min-width: 20px;
+    text-align: center;
+}
+
+.seq-bar-badge {
+    background: #1e1b07;
+    color: #ffcc00;
+    border: 1px solid #4a400a;
+}
+
 .retro-slider {
-    width: 60px;
+    width: 55px;
     accent-color: #00e5ff;
 }
 
+/* --- Sequencer Pattern Toolbar --- */
+.seq-toolbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px;
+    background: #1b232c;
+    border: 1px outset #495869;
+    padding: 3px 5px;
+    margin-bottom: 5px;
+    max-width: 100%;
+    box-sizing: border-box;
+}
+
+.seq-toolbar-group {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.seq-select {
+    background: #0d1217;
+    color: #e0f7fa;
+    border: 1px solid #3e4c5b;
+    font-family: "Lucida Console", monospace;
+    font-size: 9px;
+    padding: 1px 3px;
+    cursor: pointer;
+}
+
+.seq-select option {
+    background: #0d1217;
+    color: #e0f7fa;
+}
+
+.seq-btn-mini {
+    padding: 1px 5px;
+    font-size: 9px;
+    background: #2d3947;
+    color: #d1dbe5;
+    border: 1px outset #5a6e82;
+    font-family: "Lucida Console", monospace;
+    cursor: pointer;
+}
+
+.seq-btn-mini:hover {
+    background: #3e4f63;
+    color: #fff;
+}
+
+.seq-btn-mini:active {
+    border-style: inset;
+    background: #1f2732;
+}
+
+.seq-btn-mini:disabled,
+.seq-btn-mini.disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+    pointer-events: none;
+}
+
+/* --- Track Layer Bar & Tabs --- */
+.seq-track-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 4px;
+    background: #11171d;
+    border-bottom: 2px solid #232d38;
+    margin-bottom: 4px;
+    padding-bottom: 1px;
+}
+
+.seq-track-tabs {
+    display: flex;
+    gap: 2px;
+    flex: 1;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+}
+
+.seq-track-tabs::-webkit-scrollbar {
+    display: none;
+}
+
+.seq-track-btn-group {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    flex-shrink: 0;
+    padding-bottom: 2px;
+}
+
+.seq-tab {
+    background: #1d252e;
+    color: #8c9ba5;
+    border: 1px outset #3e4f63;
+    border-bottom: none;
+    padding: 3px 6px;
+    font-family: "Lucida Console", monospace;
+    font-size: 9px;
+    cursor: pointer;
+    white-space: nowrap;
+    border-radius: 3px 3px 0 0;
+    transition: background 0.1s, color 0.1s;
+}
+
+.seq-tab:hover {
+    background: #2a3644;
+    color: #e0f7fa;
+}
+
+.seq-tab.active {
+    background: #2e3d4d;
+    color: #00ffcc;
+    font-weight: bold;
+    border: 1px outset #5e7694;
+    border-bottom: 2px solid #2e3d4d;
+    margin-bottom: -2px;
+    text-shadow: 0 0 3px rgba(0, 255, 204, 0.6);
+}
+
+.seq-tab-indicator {
+    display: inline-block;
+    font-size: 8px;
+    margin-right: 2px;
+    color: #00ffcc;
+}
+
+/* --- Active Track Controls --- */
+.seq-track-controls {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px;
+    background: #1f2832;
+    border: 1px outset #495869;
+    padding: 3px 5px;
+    margin-bottom: 5px;
+    max-width: 100%;
+    box-sizing: border-box;
+}
+
+.seq-track-ctrl-group {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.seq-btn-mute.active {
+    background: #8b0000;
+    color: #ffcccc;
+    border: 1px inset #500000;
+    font-weight: bold;
+}
+
+.seq-btn-solo.active {
+    background: #b8860b;
+    color: #ffffcc;
+    border: 1px inset #6e5005;
+    font-weight: bold;
+}
+
+/* --- Sequencer Matrix Viewport (Sticky Keys + Horizontally Scrollable Grid) --- */
+.seq-matrix-wrapper {
+    display: flex;
+    max-width: 100%;
+    width: 100%;
+    box-sizing: border-box;
+    background: #0b0f14;
+    border: 2px inset var(--bevel-dark);
+    margin-bottom: 6px;
+    overflow: hidden;
+    position: relative;
+    user-select: none;
+}
+
+/* Sticky Piano Keys Column (Left 42px) */
+.seq-piano-col {
+    width: 42px;
+    min-width: 42px;
+    max-width: 42px;
+    flex-shrink: 0;
+    background: #141b22;
+    border-right: 2px solid #344252;
+    display: flex;
+    flex-direction: column;
+    z-index: 5;
+    box-shadow: 2px 0 5px rgba(0, 0, 0, 0.5);
+    box-sizing: border-box;
+}
+
+.seq-key-header {
+    height: 18px;
+    background: #10151c;
+    color: #ffcc00;
+    font-family: "Lucida Console", monospace;
+    font-size: 8px;
+    font-weight: bold;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-bottom: 1px solid #232d38;
+}
+
+.seq-piano-key {
+    height: 16px;
+    line-height: 16px;
+    font-family: "Lucida Console", monospace;
+    font-size: 8px;
+    padding: 0 3px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1px solid #1c242e;
+    cursor: default;
+    box-sizing: border-box;
+}
+
+.seq-piano-key.key-white {
+    background: #d8dde3;
+    color: #1a232c;
+    font-weight: bold;
+    border-right: 1px solid #9aa7b5;
+}
+
+.seq-piano-key.key-black {
+    background: #161e27;
+    color: #00e5ff;
+    font-size: 7px;
+    border-right: 1px solid #000;
+}
+
+.seq-piano-key.key-root {
+    background: #c3d6eb;
+    border-left: 3px solid #00ff66;
+}
+
+/* Horizontally Scrollable Step Viewport - Crucial min-width: 0 to prevent column blowout */
+.seq-scroll-viewport {
+    flex: 1;
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scroll-behavior: smooth;
+    position: relative;
+    background: #090d12;
+}
+
+/* Retro scrollbar */
+.seq-scroll-viewport::-webkit-scrollbar {
+    height: 8px;
+    background: #11171d;
+}
+
+.seq-scroll-viewport::-webkit-scrollbar-track {
+    background: #11171d;
+    border-top: 1px solid #232d38;
+}
+
+.seq-scroll-viewport::-webkit-scrollbar-thumb {
+    background: #2e3d4d;
+    border: 1px outset #546577;
+    border-radius: 2px;
+}
+
+.seq-scroll-viewport::-webkit-scrollbar-thumb:hover {
+    background: #3e4f63;
+}
+
+/* Ruler */
+.seq-ruler {
+    display: flex;
+    height: 18px;
+    background: #10151c;
+    border-bottom: 1px solid #232d38;
+    position: sticky;
+    top: 0;
+    z-index: 4;
+    white-space: nowrap;
+}
+
+.seq-ruler-step {
+    width: 18px;
+    min-width: 18px;
+    height: 18px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-family: "Lucida Console", monospace;
+    font-size: 7px;
+    color: #5d6f80;
+    border-right: 1px solid #182029;
+    box-sizing: border-box;
+    flex-shrink: 0;
+}
+
+.seq-ruler-step.beat-start {
+    color: #ffcc00;
+    font-weight: bold;
+    border-left: 1px solid #3c4c5e;
+}
+
+.seq-ruler-step.bar-start {
+    color: #00ff66;
+    background: #142219;
+    border-left: 2px solid #00ff66;
+}
+
+/* Grid Matrix */
+.seq-grid {
+    display: flex;
+    flex-direction: column;
+    min-width: fit-content;
+}
+
+.seq-row {
+    display: flex;
+    height: 16px;
+    box-sizing: border-box;
+}
+
+.seq-cell {
+    width: 18px;
+    min-width: 18px;
+    height: 16px;
+    background: #131a22;
+    border: 1px solid #0b0f14;
+    border-right: 1px solid #1c2633;
+    border-bottom: 1px solid #1c2633;
+    padding: 0;
+    margin: 0;
+    cursor: pointer;
+    box-sizing: border-box;
+    flex-shrink: 0;
+    transition: background 0.04s;
+    outline: none;
+}
+
+.seq-cell:hover {
+    background: #243242;
+}
+
+.seq-cell.beat-start {
+    border-left: 1px solid #3a4b5d;
+}
+
+.seq-cell.bar-start {
+    border-left: 2px solid #4d647d;
+}
+
+/* Active Cell States (Color-Coded per Track) */
+.seq-cell.active,
+.track-color-1 .seq-cell.active {
+    background: #00ff66;
+    border: 1px outset #5cd638;
+    box-shadow: 0 0 5px rgba(0, 255, 102, 0.7);
+}
+
+.track-color-2 .seq-cell.active {
+    background: #00e5ff;
+    border: 1px outset #33eeff;
+    box-shadow: 0 0 5px rgba(0, 229, 255, 0.7);
+}
+
+.track-color-3 .seq-cell.active {
+    background: #ffaa00;
+    border: 1px outset #ffcc33;
+    box-shadow: 0 0 5px rgba(255, 170, 0, 0.7);
+}
+
+.track-color-4 .seq-cell.active {
+    background: #ff3366;
+    border: 1px outset #ff6688;
+    box-shadow: 0 0 5px rgba(255, 51, 102, 0.7);
+}
+
+/* Playhead Highlight */
+.seq-cell.playhead {
+    background-color: #384d63;
+    outline: 1px solid #ffeb3b;
+    outline-offset: -1px;
+}
+
+.seq-cell.active.playhead {
+    background-color: #ffffff;
+    box-shadow: 0 0 8px #ffffff, 0 0 12px #ffeb3b;
+}
+
+/* --- JSON Pattern Import/Export Drawer --- */
+.seq-io-drawer {
+    background: #161e27;
+    border: 1px outset #546577;
+    padding: 6px;
+    margin-bottom: 6px;
+}
+
+.seq-io-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 4px;
+    padding-bottom: 2px;
+    border-bottom: 1px solid #232d38;
+}
+
+.seq-io-title {
+    font-family: "Lucida Console", monospace;
+    font-size: 9px;
+    font-weight: bold;
+    color: #00e5ff;
+}
+
+.seq-io-textarea {
+    width: 100%;
+    background: #000;
+    color: #00ff66;
+    border: 1px inset var(--bevel-dark);
+    font-family: "Lucida Console", monospace;
+    font-size: 9px;
+    box-sizing: border-box;
+    padding: 4px;
+    margin-top: 2px;
+    resize: vertical;
+}
+
+.seq-io-actions {
+    display: flex;
+    gap: 4px;
+    flex-wrap: wrap;
+    margin-top: 4px;
+}
+
+.seq-btn {
+    padding: 2px 7px;
+    font-family: "Lucida Console", monospace;
+    font-size: 9px;
+    background: #2a3644;
+    color: #e0f7fa;
+    border: 1px outset #546577;
+    cursor: pointer;
+}
+
+.seq-btn:hover {
+    background: #3e4f63;
+    color: #fff;
+}
+
+.seq-btn:active {
+    border-style: inset;
+    background: #19212a;
+}
+
+.seq-btn-primary {
+    background: #00796b;
+    color: #ffffff;
+    border: 1px outset #00bfa5;
+    font-weight: bold;
+}
+
+/* Status Note */
 .winamp-status-note {
     margin-top: 4px;
     text-align: center;
@@ -167,3 +606,32 @@
     font-size: 8px;
     color: #78909c;
 }
+
+/* --- Theme Adaptations --- */
+[data-theme="paper"] .winamp-window {
+    border-color: #8c7e6c;
+}
+
+[data-theme="windows"] .winamp-window {
+    border-color: #ffffff #808080 #808080 #ffffff;
+}
+
+[data-theme="cyber-y2k"] .seq-cell.active {
+    box-shadow: 0 0 7px #00ff66;
+}
+
+[data-theme="cyber-y2k"] .seq-tab.active {
+    color: #00ff66;
+    text-shadow: 0 0 5px #00ff66;
+}
+
+[data-theme="scene-punk"] .seq-cell.active {
+    background: #ff007f;
+    border-color: #ff3399;
+    box-shadow: 0 0 6px #ff007f;
+}
+
+[data-theme="candy-2000"] .winamp-window {
+    border-color: #38bdf8;
+}
+

@@ -1,11 +1,11 @@
 /**
  * @module ThemeSwitcher
  * @description Manages site-wide themes (paper, windows, midnight, cyber-y2k, candy-2000, scene-punk).
- * Persists theme selection to localStorage and updates document.body class hierarchy.
+ * Persists theme selection to localStorage and updates document.documentElement data-theme attribute.
  *
  * @dependencies
- * - DOM: select[data-theme-select], #theme-selector, #settings-theme-select
- * - window.SITE_CONFIG
+ * - DOM: select[data-theme-select], #theme-selector, #settings-theme-select, #site-config-data
+ * - window.SiteStorage (static/js/storage-utils.js)
  *
  * @exports
  * - window.switchSiteTheme
@@ -19,29 +19,33 @@
 
   const THEME_KEY = 'lachlan_site_theme';
   const VALID_THEMES = ['paper', 'windows', 'midnight', 'cyber-y2k', 'candy-2000', 'scene-punk'];
+  const storage = window.SiteStorage;
 
   function safeGetItem(key) {
-    try {
-      return localStorage.getItem(key);
-    } catch (e) {
-      return null;
-    }
+    if (storage) return storage.getItem(key);
+    try { return localStorage.getItem(key); } catch (e) { return null; }
   }
 
   function safeSetItem(key, value) {
-    try {
-      localStorage.setItem(key, value);
-    } catch (e) {}
+    if (storage) return storage.setItem(key, value);
+    try { localStorage.setItem(key, value); } catch (e) {}
   }
 
   function safeRemoveItem(key) {
-    try {
-      localStorage.removeItem(key);
-    } catch (e) {}
+    if (storage) return storage.removeItem(key);
+    try { localStorage.removeItem(key); } catch (e) {}
   }
 
-  const rawDefault = (window.SITE_CONFIG && window.SITE_CONFIG.defaultTheme) || document.documentElement.getAttribute('data-theme') || 'paper';
-  const defaultTheme = VALID_THEMES.includes(rawDefault) ? rawDefault : 'paper';
+  const jsonConfig = storage ? storage.readJsonConfig('site-config-data') : null;
+  if (jsonConfig && !window.SITE_CONFIG) {
+    window.SITE_CONFIG = jsonConfig;
+  }
+
+  const rawDefault = (window.SITE_CONFIG && window.SITE_CONFIG.defaultTheme) ||
+    document.documentElement.getAttribute('data-default-theme') ||
+    document.documentElement.getAttribute('data-theme') ||
+    'windows';
+  const defaultTheme = VALID_THEMES.includes(rawDefault) ? rawDefault : 'windows';
 
   // --- Theme Management ---
   function applyTheme(theme) {

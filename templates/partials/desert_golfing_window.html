@@ -6,13 +6,12 @@
   DESCRIPTION: Dedicated Desert Golfing application window for Desktop OS.
   ==============================================================
 #}
-<section class="panel desktop-window window-closed" id="desert-golfing-window"
+<section class="panel desktop-window window-closed desktop-win-golf" id="desert-golfing-window"
          data-app-id="desert-golfing-window"
          data-app-title="Desert_Golfing.exe"
          data-app-icon="⚑"
          data-default-x="360"
-         data-default-y="160"
-         style="width: 490px; max-width: calc(100vw - 20px);">
+         data-default-y="160">
   <div class="panel-header">
     <div class="panel-header-title">
       <span class="win-icon" aria-hidden="true">⚑</span> Desert_Golfing.exe &bull; Endless Dunes
@@ -23,10 +22,10 @@
     </div>
   </div>
 
-  <div class="panel-body golf-window-body" style="padding: 4px;">
+  <div class="panel-body golf-window-body">
     <!-- Game Viewport -->
-    <div class="game-viewport-wrap golf-viewport-wrap" style="touch-action: none;">
-      <canvas id="desert-golfing-canvas" width="470" height="250" style="touch-action: none;" role="img" aria-label="Desert Golfing 2D Physics Canvas"></canvas>
+    <div class="game-viewport-wrap golf-viewport-wrap">
+      <canvas id="desert-golfing-canvas" width="470" height="250" role="img" aria-label="Desert Golfing 2D Physics Canvas"></canvas>
       <div class="canvas-overlay-notice">Pull back like a slingshot &bull; Release to hit &bull; Endless journey</div>
     </div>
 

@@ -199,13 +199,13 @@ html.stickers-motion-disabled .desktop-sticker.is-spawned svg {
 }
 
 .sticker-drawer-tab {
-    background: linear-gradient(180deg, #ff007f 0%, #aa0055 100%);
-    color: #ffffff;
+    background: linear-gradient(180deg, var(--panel-header-top) 0%, var(--panel-header-bot) 100%);
+    color: var(--panel-header-text);
     font-weight: bold;
     font-size: 10px;
     letter-spacing: 0.5px;
     padding: 5px 14px;
-    border: 2px outset #ff69b4;
+    border: 2px outset var(--bevel-light);
     border-bottom: none;
     cursor: pointer;
     display: flex;
@@ -213,18 +213,6 @@ html.stickers-motion-disabled .desktop-sticker.is-spawned svg {
     gap: 6px;
     box-shadow: 0 -2px 6px rgba(0, 0, 0, 0.3);
     user-select: none;
-}
-
-[data-theme="cyber-y2k"] .sticker-drawer-tab {
-    background: linear-gradient(180deg, #7928ca 0%, #00ff80 100%);
-    border-color: #00ff80;
-    color: #000000;
-}
-
-[data-theme="candy-2000"] .sticker-drawer-tab {
-    background: linear-gradient(180deg, #38bdf8 0%, #0284c7 100%);
-    border-color: #bae6fd;
-    color: #ffffff;
 }
 
 .sticker-drawer-tab:hover {
@@ -282,11 +270,7 @@ html.stickers-motion-disabled .desktop-sticker.is-spawned svg {
     transform: scale(1.08) rotate(-2deg);
     border-color: var(--accent-gold);
     box-shadow: 0 0 6px rgba(255, 215, 0, 0.5);
-    background: #fff;
-}
-
-[data-theme="midnight"] .sticker-item:hover {
-    background: #1e293b;
+    background: var(--panel-inner-bg);
 }
 
 .sticker-item img,
@@ -302,6 +286,23 @@ html.stickers-motion-disabled .desktop-sticker.is-spawned svg {
     justify-content: space-between;
     align-items: center;
     padding-top: 4px;
+}
+
+.sticker-drawer-actions--spaced {
+    margin-top: 6px;
+}
+
+.sticker-drawer-title--spaced {
+    margin-bottom: 6px;
+}
+
+.sticker-palette--desktop {
+    max-height: 190px;
+}
+
+.sticker-actions-btns {
+    display: flex;
+    gap: 4px;
 }
 
 .sticker-hint {

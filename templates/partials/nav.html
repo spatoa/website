@@ -11,7 +11,7 @@
     <a href="{{ get_url(path='/') }}" class="nav-btn">{{ config.extra.strings.nav_home | default(value="[ HOME ]") }}</a>
     <a href="{{ get_url(path='blog/') }}" class="nav-btn">{{ config.extra.strings.nav_blog | default(value="[ BLOG ]") }}</a>
     <a href="{{ get_url(path='golf/') }}" class="nav-btn">{{ config.extra.strings.nav_golf | default(value="[ GOLF ]") }}</a>
-    <a href="{{ config.extra.ctf_url }}" target="_blank" rel="noopener" class="nav-btn">{{ config.extra.strings.nav_ctf | default(value="[ CTF ↗ ]") }}</a>
+    <a href="{{ config.extra.ctf_url }}" target="_blank" rel="noopener noreferrer" class="nav-btn">{{ config.extra.strings.nav_ctf | default(value="[ CTF ↗ ]") }}</a>
   </div>
 
   <div class="nav-controls">

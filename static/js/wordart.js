@@ -30,6 +30,21 @@
   ];
 
   var STORAGE_KEY = 'lachlan_wordart_style';
+  var storage = window.SiteStorage;
+
+  function safeGetSession(key) {
+    if (storage && typeof storage.getSession === 'function') {
+      return storage.getSession(key);
+    }
+    try { return sessionStorage.getItem(key); } catch (e) { return null; }
+  }
+
+  function safeSetSession(key, value) {
+    if (storage && typeof storage.setSession === 'function') {
+      return storage.setSession(key, value);
+    }
+    try { sessionStorage.setItem(key, value); } catch (e) {}
+  }
 
   function getRandomStyle(currentStyle) {
     var pool = WORDART_STYLES.filter(function (s) {
@@ -46,9 +61,7 @@
       el.classList.remove(s);
     });
     el.classList.add(newStyle);
-    try {
-      sessionStorage.setItem(STORAGE_KEY, newStyle);
-    } catch (e) {}
+    safeSetSession(STORAGE_KEY, newStyle);
   }
 
   function initWordArt() {
@@ -64,10 +77,7 @@
 
     // If an initial style wasn't already attached by inline bootstrap, pick one
     if (!currentStyle) {
-      var savedStyle = null;
-      try {
-        savedStyle = sessionStorage.getItem(STORAGE_KEY);
-      } catch (e) {}
+      var savedStyle = safeGetSession(STORAGE_KEY);
       var chosenStyle = getRandomStyle(savedStyle);
       applyWordArtStyle(titleEl, chosenStyle);
     }

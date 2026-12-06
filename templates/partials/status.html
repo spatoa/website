@@ -6,12 +6,7 @@
   DESCRIPTION: Right-column telemetry box embedding the status diagnostics meters.
   ==============================================================
 #}
-<section class="panel desktop-window" id="system-status"
-         data-app-id="system-status"
-         data-app-title="System Status"
-         data-app-icon="🖵"
-         data-default-x="920"
-         data-default-y="50">
+<section class="panel" id="system-status">
   <div class="panel-header">{{ config.extra.strings.header_status | default(value="★ Operator Status & Log ★") }}</div>
   <div class="panel-body">
     {% include "partials/status_diagnostics.html" %}

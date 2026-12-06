@@ -7,6 +7,9 @@ public/
 # Ignore nix direnv
 .direnv/
 
+# Ignore verification screenshots
+.verify-screenshots/
+
 # OS & Editor temporary files
 .DS_Store
 Thumbs.db

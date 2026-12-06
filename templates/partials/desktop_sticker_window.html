@@ -6,13 +6,12 @@
   DESCRIPTION: Desktop sticker album window embedding the sticker palette for wallpaper decorating.
   ==============================================================
 #}
-<section class="panel desktop-window" id="sticker-album-window"
+<section class="panel desktop-window desktop-win-stickers" id="sticker-album-window"
          data-app-id="sticker-album-window"
          data-app-title="Sticker_Album.exe"
          data-app-icon="★"
          data-default-x="300"
-         data-default-y="150"
-         style="width: 340px; max-width: calc(100vw - 20px);">
+         data-default-y="150">
   <div class="panel-header">
     <div class="panel-header-title">
       <span class="win-icon" aria-hidden="true">&#9733;</span> Sticker_Album.exe &bull; Bling &amp; Badges
@@ -23,18 +22,18 @@
     </div>
   </div>
 
-  <div class="panel-body" style="padding: 6px;">
-    <div class="sticker-drawer-title" style="margin-bottom: 6px;">
+  <div class="panel-body desktop-window-sm">
+    <div class="sticker-drawer-title sticker-drawer-title--spaced">
       DRAG STICKERS ONTO THE DESKTOP WALLPAPER
     </div>
-    <div class="sticker-palette" id="desktop-sticker-palette" style="max-height: 190px;">
+    <div class="sticker-palette sticker-palette--desktop" id="desktop-sticker-palette">
       {% include "partials/sticker_palette.html" %}
     </div>
-    <div class="sticker-drawer-actions" style="margin-top: 6px;">
+    <div class="sticker-drawer-actions sticker-drawer-actions--spaced">
       <span class="sticker-hint">Saved to Desktop OS profile</span>
-      <div style="display: flex; gap: 4px;">
-        <button type="button" id="desktop-sticker-motion-btn" class="retro-btn" style="font-size: 9px; padding: 2px 6px;" title="Toggle desktop sticker floating motion" aria-pressed="true">Motion: ON</button>
-        <button type="button" id="desktop-sticker-clear-btn" class="retro-btn" style="font-size: 9px; padding: 2px 6px;">Clear Desktop</button>
+      <div class="sticker-actions-btns">
+        <button type="button" id="desktop-sticker-motion-btn" class="retro-btn retro-btn-sm" title="Toggle desktop sticker floating motion" aria-pressed="true">Motion: ON</button>
+        <button type="button" id="desktop-sticker-clear-btn" class="retro-btn retro-btn-sm">Clear Desktop</button>
       </div>
     </div>
   </div>

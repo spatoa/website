@@ -4,6 +4,9 @@
  * Enables retro mini-games to be mounted, unmounted, swapped, and isolated across
  * both the Web Portal interactive widget (/) and Desktop OS windows (/desktop/).
  *
+ * @dependencies
+ * - window.SiteStorage (static/js/storage-utils.js)
+ *
  * @exports
  * - window.GameEngine
  *
@@ -15,21 +18,14 @@
   'use strict';
 
   const STORAGE_KEY = 'lachlan_active_portal_game';
+  const storage = window.SiteStorage;
   const cartridges = new Map();
-  const mountedInstances = new Map(); // targetElement -> { cartridgeId, instance, unmountHandler }
-
-  function safeGetStorage(key) {
-    try {
-      return localStorage.getItem(key);
-    } catch (e) {
-      return null;
-    }
-  }
+  const mountedInstances = new Map();
+  let portalHostInitialized = false;
 
   function safeSetStorage(key, value) {
-    try {
-      localStorage.setItem(key, value);
-    } catch (e) {}
+    if (storage) return storage.setItem(key, value);
+    try { localStorage.setItem(key, value); } catch (e) {}
   }
 
   function resolveCanvas(target) {
@@ -40,11 +36,6 @@
   }
 
   const GameEngine = {
-    /**
-     * Register a new game cartridge into the registry.
-     * @param {string} id
-     * @param {Object} def - { id, title, icon, description, createInstance: function(canvas, options) -> { start, pause, stop, resize, destroy, getStatus } }
-     */
     registerCartridge: function (id, def) {
       if (!id || !def || typeof def.createInstance !== 'function') {
         console.warn('[GameEngine] Invalid cartridge registration:', id);
@@ -57,7 +48,6 @@
         description: def.description || '',
         createInstance: def.createInstance
       });
-      // Dispatch cartridge registration event
       window.dispatchEvent(new CustomEvent('cartridgeRegistered', { detail: { id: id } }));
     },
 
@@ -80,13 +70,6 @@
       return available[idx];
     },
 
-    /**
-     * Mount a registered cartridge onto a target canvas element.
-     * @param {HTMLCanvasElement|string} target
-     * @param {string} cartridgeId
-     * @param {Object} [options]
-     * @returns {Object|null} running instance
-     */
     mountCartridge: function (target, cartridgeId, options) {
       const canvas = resolveCanvas(target);
       if (!canvas || !(canvas instanceof HTMLCanvasElement)) {
@@ -94,7 +77,6 @@
         return null;
       }
 
-      // If already mounted with the same cartridge, return active instance
       const existing = mountedInstances.get(canvas);
       if (existing && existing.cartridgeId === cartridgeId) {
         if (existing.instance && typeof existing.instance.start === 'function') {
@@ -103,7 +85,6 @@
         return existing.instance;
       }
 
-      // Unmount any previous cartridge running on this canvas
       this.unmountCartridge(canvas);
 
       const cartridge = cartridges.get(cartridgeId);
@@ -112,14 +93,12 @@
         return null;
       }
 
-      // Create new instance of the cartridge
       const instance = cartridge.createInstance(canvas, options || {});
       if (!instance) {
         console.error('[GameEngine] Failed to create cartridge instance for:', cartridgeId);
         return null;
       }
 
-      // Automatic resize listener
       let resizeTimer = null;
       function handleResize() {
         if (resizeTimer) cancelAnimationFrame(resizeTimer);
@@ -133,7 +112,6 @@
 
       window.addEventListener('resize', handleResize, { passive: true });
 
-      // Store mounted record
       mountedInstances.set(canvas, {
         cartridgeId: cartridgeId,
         instance: instance,
@@ -146,12 +124,10 @@
         }
       });
 
-      // Start instance
       if (typeof instance.start === 'function') {
         instance.start();
       }
 
-      // Trigger custom mount event
       window.dispatchEvent(new CustomEvent('cartridgeMounted', {
         detail: { canvas: canvas, cartridgeId: cartridgeId, cartridge: cartridge, instance: instance }
       }));
@@ -159,9 +135,6 @@
       return instance;
     },
 
-    /**
-     * Unmount any cartridge currently running on a target canvas.
-     */
     unmountCartridge: function (target) {
       const canvas = resolveCanvas(target);
       if (!canvas) return;
@@ -178,9 +151,6 @@
       }
     },
 
-    /**
-     * Retrieve the active cartridge instance running on a canvas.
-     */
     getActiveInstance: function (target) {
       const canvas = resolveCanvas(target);
       if (!canvas) return null;
@@ -188,9 +158,6 @@
       return record ? record.instance : null;
     },
 
-    /**
-     * Retrieve the active cartridge ID running on a canvas.
-     */
     getActiveCartridgeId: function (target) {
       const canvas = resolveCanvas(target);
       if (!canvas) return null;
@@ -198,9 +165,6 @@
       return record ? record.cartridgeId : null;
     },
 
-    /**
-     * Cycle to the next registered cartridge on a canvas.
-     */
     cycleNextCartridge: function (target, options) {
       const canvas = resolveCanvas(target);
       if (!canvas) return null;
@@ -223,12 +187,47 @@
     },
 
     /**
-     * Initialize host container integration for the Web Portal interactive widget.
-     * Randomly picks an installed cartridge on page refresh (or allows cycling).
+     * Mounts a cartridge onto #wasm-canvas if none is mounted yet.
      */
+    ensurePortalMounted: function (preferredCartridgeId) {
+      const canvas = document.getElementById('wasm-canvas');
+      if (!canvas) return null;
+      if (GameEngine.getActiveCartridgeId(canvas)) {
+        return GameEngine.getActiveInstance(canvas);
+      }
+
+      let initialCartridge = null;
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const qGame = params.get('game');
+        if (qGame && GameEngine.getCartridge(qGame)) {
+          initialCartridge = qGame;
+        }
+      } catch (e) {}
+
+      if (!initialCartridge && preferredCartridgeId && GameEngine.getCartridge(preferredCartridgeId)) {
+        initialCartridge = preferredCartridgeId;
+      }
+
+      if (!initialCartridge) {
+        const list = GameEngine.listCartridges();
+        if (list.length > 0) {
+          const randomIndex = Math.floor(Math.random() * list.length);
+          initialCartridge = list[randomIndex].id;
+        }
+      }
+
+      if (initialCartridge) {
+        return GameEngine.mountCartridge(canvas, initialCartridge);
+      }
+      return null;
+    },
+
     initPortalHost: function () {
+      if (portalHostInitialized) return;
       const canvas = document.getElementById('wasm-canvas');
       if (!canvas) return;
+      portalHostInitialized = true;
 
       const titleEl = document.getElementById('cartridge-active-title');
       const iconEl = document.getElementById('cartridge-active-icon');
@@ -260,14 +259,12 @@
         safeSetStorage(STORAGE_KEY, cartridgeId);
       }
 
-      // Listen for mount updates
       window.addEventListener('cartridgeMounted', function (e) {
         if (e.detail && e.detail.canvas === canvas) {
           updateHostChrome(e.detail.cartridgeId);
         }
       });
 
-      // Bind swap button
       if (swapBtn) {
         swapBtn.onclick = function () {
           const newId = GameEngine.cycleNextCartridge(canvas);
@@ -277,39 +274,22 @@
         };
       }
 
-      function ensureMount() {
-        if (GameEngine.getActiveCartridgeId(canvas)) return;
-
-        let initialCartridge = null;
-        try {
-          const params = new URLSearchParams(window.location.search);
-          const qGame = params.get('game');
-          if (qGame && GameEngine.getCartridge(qGame)) {
-            initialCartridge = qGame;
-          }
-        } catch (e) {}
-
-        if (!initialCartridge) {
-          const list = GameEngine.listCartridges();
-          if (list.length > 0) {
-            const randomIndex = Math.floor(Math.random() * list.length);
-            initialCartridge = list[randomIndex].id;
-          }
+      function tryAutoMount() {
+        // In Desktop OS mode, DesktopOS mounts #wasm-canvas lazily when Game_Player.exe opens
+        const isDesktop = document.body && document.body.classList.contains('desktop-os-page');
+        if (isDesktop) {
+          return;
         }
-
-        if (initialCartridge) {
-          GameEngine.mountCartridge(canvas, initialCartridge);
-        }
+        GameEngine.ensurePortalMounted();
       }
 
-      ensureMount();
-      window.addEventListener('cartridgeRegistered', ensureMount);
+      tryAutoMount();
+      window.addEventListener('cartridgeRegistered', tryAutoMount);
     }
   };
 
   window.GameEngine = GameEngine;
 
-  // Auto-init portal host when DOM is ready
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', function () {
       GameEngine.initPortalHost();

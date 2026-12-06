@@ -12,7 +12,9 @@ const { execFileSync } = require('child_process');
 
 const PUBLIC_DIR = path.resolve(__dirname, '..', 'public');
 const CHROMIUM_BIN = '/run/current-system/sw/bin/chromium';
-const ARTIFACT_DIR = '/home/spatoa/.gemini/antigravity-ide/brain/3840be96-03c2-42e6-b369-60d094fe549e';
+const ARTIFACT_DIR = process.env.VERIFY_OUT_DIR
+  ? path.resolve(process.env.VERIFY_OUT_DIR)
+  : path.resolve(__dirname, '..', '.verify-screenshots');
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -21,20 +23,48 @@ const MIME_TYPES = {
   '.json': 'application/json; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
+  '.jpg': 'image/jpeg',
   '.ico': 'image/x-icon'
 };
 
-const server = http.createServer((req, res) => {
-  let reqPath = req.url.split('?')[0];
-  if (reqPath.endsWith('/')) {
-    reqPath += 'index.html';
+function resolvePublicFile(reqUrl) {
+  let rawPath = reqUrl.split('?')[0];
+  try {
+    rawPath = decodeURIComponent(rawPath);
+  } catch (e) {
+    return null;
   }
 
-  let filePath = path.join(PUBLIC_DIR, reqPath);
-  if (!fs.existsSync(filePath) && fs.existsSync(filePath + '.html')) {
-    filePath += '.html';
-  } else if (!fs.existsSync(filePath) && fs.existsSync(path.join(filePath, 'index.html'))) {
-    filePath = path.join(filePath, 'index.html');
+  if (rawPath.endsWith('/')) {
+    rawPath += 'index.html';
+  }
+
+  const relativePath = rawPath.replace(/^\/+/, '');
+  let candidate = path.resolve(PUBLIC_DIR, relativePath);
+
+  if (!candidate.startsWith(PUBLIC_DIR + path.sep) && candidate !== PUBLIC_DIR) {
+    return null;
+  }
+
+  if (!fs.existsSync(candidate) && fs.existsSync(candidate + '.html')) {
+    candidate += '.html';
+  } else if (fs.existsSync(candidate) && fs.statSync(candidate).isDirectory()) {
+    candidate = path.join(candidate, 'index.html');
+  }
+
+  if (!candidate.startsWith(PUBLIC_DIR + path.sep)) {
+    return null;
+  }
+
+  return candidate;
+}
+
+const server = http.createServer((req, res) => {
+  const filePath = resolvePublicFile(req.url || '/');
+  if (!filePath) {
+    res.writeHead(403, { 'Content-Type': 'text/plain' });
+    res.end('Forbidden');
+    return;
   }
 
   if (fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {
@@ -51,6 +81,7 @@ const server = http.createServer((req, res) => {
 server.listen(0, '127.0.0.1', () => {
   const port = server.address().port;
   console.log(`[Browser Verify] Local server running on port ${port}`);
+  fs.mkdirSync(ARTIFACT_DIR, { recursive: true });
 
   const targets = [
     { name: 'portal', url: `http://127.0.0.1:${port}/`, file: 'verify_portal.png', size: '1280,1024' },

@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<html lang="{{ lang | default(value=config.default_language | default(value='en')) }}">
+<html lang="{{ lang | default(value=config.default_language | default(value='en')) }}" data-default-theme="{{ config.extra.default_theme | default(value='windows') }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>{% if page is defined and page.title %}{{ page.title }} - {% elif section is defined and section.title %}{{ section.title }} - {% elif term is defined and term.name %}#{{ term.name }} - {% elif taxonomy is defined and taxonomy.name %}{{ taxonomy.name | capitalize }} - {% endif %}{{ config.title }}</title>
-  
+
   <!-- Reader Mode & Search Metadata -->
   <meta name="description" content="{% if page is defined and page.description %}{{ page.description }}{% else %}{{ config.description }}{% endif %}">
   <meta property="og:title" content="{% if page is defined and page.title %}{{ page.title }} - {% elif section is defined and section.title %}{{ section.title }} - {% endif %}{{ config.title }}">
@@ -42,25 +42,20 @@
 
   {% set current_lang = lang | default(value=config.default_language | default(value="en")) %}
   {% set search_index_filename = "search_index." ~ current_lang ~ ".js" %}
-  <script>
-    window.SEARCH_CONFIG = {
-      elasticlunrUrl: "{{ get_url(path='elasticlunr.min.js') | safe }}",
-      searchIndexUrl: "{{ get_url(path=search_index_filename) | safe }}",
-      loadingText: "{{ config.extra.strings.search_loading | default(value='Searching index...') }}",
-      noResultsText: "{{ config.extra.strings.search_no_results | default(value='No matching records found.') }}",
-      resultsTitle: "{{ config.extra.strings.search_results_title | default(value='SEARCH RESULTS') }}",
-      matchesSuffix: "{{ config.extra.strings.search_matches_suffix | default(value='match(es) found') }}"
-    };
-  </script>
-  <script src="{{ get_url(path='js/theme-switcher.js') | safe }}" defer></script>
-  <script src="{{ get_url(path='js/game-engine.js') | safe }}" defer></script>
-  {% include "partials/desert_golfing_scripts.html" %}
-  <script src="{{ get_url(path='js/screensaver.js') | safe }}" defer></script>
-  <script src="{{ get_url(path='js/music-player.js') | safe }}" defer></script>
-  <script src="{{ get_url(path='js/visit-counter.js') | safe }}" defer></script>
-  <script src="{{ get_url(path='js/search.js') | safe }}" defer></script>
-  <script src="{{ get_url(path='js/stickers.js') | safe }}" defer></script>
-  <script src="{{ get_url(path='js/gimmicks.js') | safe }}" defer></script>
-  <script src="{{ get_url(path='js/wordart.js') | safe }}" defer></script>
+  <script id="search-config-data" type="application/json">{
+    "elasticlunrUrl": {{ get_url(path='elasticlunr.min.js') | json_encode() | safe }},
+    "searchIndexUrl": {{ get_url(path=search_index_filename) | json_encode() | safe }},
+    "loadingText": {{ config.extra.strings.search_loading | default(value='Searching index...') | json_encode() | safe }},
+    "noResultsText": {{ config.extra.strings.search_no_results | default(value='No matching records found.') | json_encode() | safe }},
+    "resultsTitle": {{ config.extra.strings.search_results_title | default(value='SEARCH RESULTS') | json_encode() | safe }},
+    "matchesSuffix": {{ config.extra.strings.search_matches_suffix | default(value='match(es) found') | json_encode() | safe }}
+  }</script>
+
+  <script src="{{ get_url(path='js/storage-utils.js', cachebust=true) | safe }}" defer></script>
+  <script src="{{ get_url(path='js/theme-switcher.js', cachebust=true) | safe }}" defer></script>
+  <script src="{{ get_url(path='js/search.js', cachebust=true) | safe }}" defer></script>
+  <script src="{{ get_url(path='js/stickers.js', cachebust=true) | safe }}" defer></script>
+  <script src="{{ get_url(path='js/wordart.js', cachebust=true) | safe }}" defer></script>
+  {% block page_scripts %}{% endblock page_scripts %}
 </body>
 </html>

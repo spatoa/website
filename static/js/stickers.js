@@ -5,7 +5,8 @@
  * and isolated persistence across both Web Portal and Desktop OS environments.
  *
  * @dependencies
- * - DOM: .sticker-item, #sticker-tray, #desktop-sticker-layer, #sticker-canvas-grid
+ * - DOM: .sticker-item, #sticker-canvas-layer, #desktop-sticker-layer
+ * - window.SiteStorage (static/js/storage-utils.js)
  *
  * @exports
  * - window.clearDesktopStickers
@@ -26,40 +27,45 @@
 
   const MOTION_KEY = 'lachlan_sticker_motion';
   const LEGACY_GRID_KEY = 'lachlan_stickers';
+  const SAFE_STICKER_PATH_RE = /^\/stickers\/[a-zA-Z0-9_-]+\.svg$/;
+  const storage = window.SiteStorage;
 
   function safeGetItem(key) {
-    try {
-      return localStorage.getItem(key);
-    } catch (e) {
-      return null;
-    }
+    if (storage) return storage.getItem(key);
+    try { return localStorage.getItem(key); } catch (e) { return null; }
   }
 
   function safeSetItem(key, value) {
-    try {
-      localStorage.setItem(key, value);
-    } catch (e) {}
+    if (storage) return storage.setItem(key, value);
+    try { localStorage.setItem(key, value); } catch (e) {}
   }
 
+  function escapeSelectorId(id) {
+    if (typeof CSS !== 'undefined' && typeof CSS.escape === 'function') {
+      return CSS.escape(id);
+    }
+    return String(id).replace(/[^a-zA-Z0-9_-]/g, '');
+  }
+
+  /**
+   * Restricts sticker sources strictly to same-origin /stickers/<name>.svg assets.
+   */
   function sanitizeStickerSrc(rawSrc) {
     if (!rawSrc || typeof rawSrc !== 'string') return null;
     const trimmed = rawSrc.trim();
-    if (/^(javascript|data|vbscript):/i.test(trimmed)) return null;
+    if (!trimmed) return null;
     try {
       const parsed = new URL(trimmed, window.location.origin);
-      if (parsed.hostname === 'www.lachlans.world' || parsed.hostname === 'lachlans.world') {
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+      const isSameSite = parsed.origin === window.location.origin ||
+        (storage && storage.isSameSiteHost(parsed.hostname)) ||
+        parsed.hostname === 'www.lachlans.world' ||
+        parsed.hostname === 'lachlans.world';
+      if (!isSameSite) return null;
+      if (SAFE_STICKER_PATH_RE.test(parsed.pathname)) {
         return parsed.pathname;
-      }
-      if (parsed.origin === window.location.origin) {
-        return parsed.pathname;
-      }
-      if ((parsed.protocol === 'http:' || parsed.protocol === 'https:') && /\.(svg|png|gif|webp)$/i.test(parsed.pathname)) {
-        return parsed.href;
       }
     } catch (e) {}
-    if (trimmed.includes('stickers/') && /\.(svg|png|gif|webp)$/i.test(trimmed)) {
-      return trimmed.replace(/["'<>\\]/g, '');
-    }
     return null;
   }
 
@@ -97,16 +103,13 @@
   window.applyStickerMotionPreference = applyMotionPreference;
   window.toggleStickerMotionPreference = toggleMotionPreference;
 
-  /**
-   * Factory to create an isolated Sticker Context
-   * @param {Object} cfg - { layerId, storageKey, paletteId, clearBtnId, motionBtnId, drawerToggleId, drawerId, isDesktop }
-   */
   function createStickerContext(cfg) {
     const layer = document.getElementById(cfg.layerId);
     if (!layer) return null;
 
     let stickers = [];
     let nextId = 1;
+    let draggingFromPalette = false;
 
     function sanitizeStickerRecord(raw) {
       if (!raw || typeof raw !== 'object') return null;
@@ -119,7 +122,7 @@
         ? raw.id.replace(/[^a-zA-Z0-9_-]/g, '')
         : (Date.now().toString(36) + '-' + nextId++);
       return {
-        id: id,
+        id: id || (Date.now().toString(36) + '-' + nextId++),
         src: safeSrc,
         x: x,
         y: y,
@@ -159,7 +162,7 @@
     function removeSticker(id) {
       stickers = stickers.filter(function (s) { return s.id !== id; });
       saveStickers();
-      const el = layer.querySelector(`[data-sticker-id="${id}"]`);
+      const el = layer.querySelector(`[data-sticker-id="${escapeSelectorId(id)}"]`);
       if (el) {
         el.classList.add('is-spawning');
         setTimeout(function () { el.remove(); }, 180);
@@ -211,7 +214,6 @@
       el.appendChild(img);
       el.appendChild(delBtn);
 
-      // Dragging on canvas (Hybrid Pointer / Touch / Mouse support)
       let isDragging = false;
       let startX = 0;
       let startY = 0;
@@ -255,9 +257,19 @@
         }
       }
 
+      function onFallbackMouseMove(e) {
+        moveDrag(e.clientX, e.clientY, e.pageX, e.pageY);
+      }
+
+      function onFallbackMouseUp() {
+        endDrag();
+      }
+
       function endDrag(pointerId) {
         if (!isDragging) return;
         isDragging = false;
+        window.removeEventListener('mousemove', onFallbackMouseMove);
+        window.removeEventListener('mouseup', onFallbackMouseUp);
         if (pointerId !== undefined && typeof el.releasePointerCapture === 'function') {
           try { el.releasePointerCapture(pointerId); } catch (err) {}
         }
@@ -284,13 +296,9 @@
         el.addEventListener('mousedown', function (e) {
           if (e.target === delBtn) return;
           beginDrag(e.clientX, e.clientY, undefined, e.pageX, e.pageY);
+          window.addEventListener('mousemove', onFallbackMouseMove);
+          window.addEventListener('mouseup', onFallbackMouseUp);
           e.preventDefault();
-        });
-        window.addEventListener('mousemove', function (e) {
-          moveDrag(e.clientX, e.clientY, e.pageX, e.pageY);
-        });
-        window.addEventListener('mouseup', function () {
-          endDrag();
         });
         el.addEventListener('touchstart', function (e) {
           if (e.target === delBtn || e.touches.length === 0) return;
@@ -316,13 +324,11 @@
         }
       }
 
-      // Double click rotates sticker 15 degrees
       el.addEventListener('dblclick', function (e) {
         e.stopPropagation();
         rotateSticker();
       });
 
-      // Keyboard navigation on placed sticker
       el.addEventListener('keydown', function (e) {
         const item = stickers.find(function (s) { return s.id === stickerData.id; });
         if (!item) return;
@@ -401,29 +407,30 @@
       addSticker(src, targetX, targetY);
     }
 
-    // Init palette items
     const palette = document.getElementById(cfg.paletteId);
     if (palette) {
       palette.querySelectorAll('.sticker-item').forEach(function (item) {
         const src = item.getAttribute('data-src');
         if (!src) return;
 
-        // Native HTML5 Drag and Drop
         item.addEventListener('dragstart', function (e) {
+          draggingFromPalette = true;
           if (e.dataTransfer) {
-            e.dataTransfer.setData('text/plain', src);
             e.dataTransfer.setData('application/x-sticker-src', src);
+            e.dataTransfer.setData('text/plain', src);
             e.dataTransfer.effectAllowed = 'copy';
           }
         });
 
-        // Click / Tap to spawn on screen
+        item.addEventListener('dragend', function () {
+          draggingFromPalette = false;
+        });
+
         item.addEventListener('click', function (e) {
           e.preventDefault();
           spawnDefaultPosition(src);
         });
 
-        // Keyboard Enter / Space to spawn on screen
         item.addEventListener('keydown', function (e) {
           if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault();
@@ -433,8 +440,16 @@
       });
     }
 
-    // Window Drag Over & Drop target
+    function isStickerDragEvent(e) {
+      if (draggingFromPalette) return true;
+      if (e.dataTransfer && e.dataTransfer.types) {
+        return Array.from(e.dataTransfer.types).includes('application/x-sticker-src');
+      }
+      return false;
+    }
+
     window.addEventListener('dragover', function (e) {
+      if (!isStickerDragEvent(e)) return;
       e.preventDefault();
       if (e.dataTransfer) {
         e.dataTransfer.dropEffect = 'copy';
@@ -442,18 +457,19 @@
     });
 
     window.addEventListener('drop', function (e) {
+      const fromPalette = isStickerDragEvent(e);
+      draggingFromPalette = false;
+      if (!fromPalette || !e.dataTransfer) return;
+
+      const src = e.dataTransfer.getData('application/x-sticker-src');
+      if (!src) return;
       e.preventDefault();
-      if (!e.dataTransfer) return;
-      const src = e.dataTransfer.getData('application/x-sticker-src') || e.dataTransfer.getData('text/plain');
-      if (src && (src.includes('.svg') || src.includes('stickers/'))) {
-        const rect = layer.getBoundingClientRect();
-        const dropX = e.clientX - rect.left - 35;
-        const dropY = e.clientY - rect.top - 35;
-        addSticker(src, dropX, dropY);
-      }
+      const rect = layer.getBoundingClientRect();
+      const dropX = e.clientX - rect.left - 35;
+      const dropY = e.clientY - rect.top - 35;
+      addSticker(src, dropX, dropY);
     });
 
-    // Clear Button
     if (cfg.clearBtnId) {
       const clearBtn = document.getElementById(cfg.clearBtnId);
       if (clearBtn) {
@@ -465,7 +481,6 @@
       }
     }
 
-    // Motion Button
     if (cfg.motionBtnId) {
       const motionBtn = document.getElementById(cfg.motionBtnId);
       if (motionBtn) {
@@ -473,7 +488,6 @@
       }
     }
 
-    // Drawer Toggle (for Web Portal drawer)
     if (cfg.drawerToggleId && cfg.drawerId) {
       const drawer = document.getElementById(cfg.drawerId);
       const toggle = document.getElementById(cfg.drawerToggleId);
@@ -498,7 +512,6 @@
       }
     }
 
-    // Load initial placed stickers
     stickers = loadStickers();
     stickers.forEach(function (data) {
       createStickerElement(data, false);
@@ -511,11 +524,9 @@
     };
   }
 
-  // --- Boot Sticker Engines on DOM Ready ---
   function init() {
     applyMotionPreference();
 
-    // 1. Grid Mode Sticker Context
     const gridContext = createStickerContext({
       layerId: 'sticker-canvas-layer',
       storageKey: 'lachlan_grid_stickers',
@@ -527,7 +538,6 @@
       isDesktop: false
     });
 
-    // 2. Desktop OS Sticker Context
     const desktopContext = createStickerContext({
       layerId: 'desktop-sticker-layer',
       storageKey: 'lachlan_desktop_stickers',

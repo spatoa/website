@@ -3,44 +3,33 @@
   PARTIAL: templates/partials/head_init.html
   ENVIRONMENT: Shared Global
   INCLUDED BY: templates/base.html, templates/desktop.html
-  DESCRIPTION: Pre-render initialization script reading theme and wallpaper from localStorage to prevent FOUC.
+  DESCRIPTION: Pre-render initialization script and modular cache-busted stylesheets.
   ==============================================================
 #}
 <!-- Immediate Theme Initialization (Prevents FOUC) -->
-<script>
-  (function () {
-    var validThemes = ['paper', 'windows', 'midnight', 'cyber-y2k', 'candy-2000', 'scene-punk'];
-    var defaultTheme = "{{ config.extra.default_theme | default(value='windows') }}";
-    var savedTheme = defaultTheme;
-    var motionDisabled = false;
-    try {
-      var storedTheme = localStorage.getItem('lachlan_site_theme');
-      if (storedTheme && validThemes.indexOf(storedTheme) !== -1) {
-        savedTheme = storedTheme;
-      }
-      motionDisabled = localStorage.getItem('lachlan_sticker_motion') === 'disabled';
-    } catch (e) {}
-    document.documentElement.setAttribute('data-theme', savedTheme);
-    if (motionDisabled) {
-      document.documentElement.classList.add('stickers-motion-disabled');
-    }
-  })();
-</script>
+<script src="{{ get_url(path='js/head-init.js', cachebust=true) | safe }}"></script>
 
-<link rel="stylesheet" href="{{ get_url(path='css/style.css', cachebust=true) | safe }}">
+<link rel="stylesheet" href="{{ get_url(path='css/tokens.css', cachebust=true) | safe }}">
+<link rel="stylesheet" href="{{ get_url(path='css/base.css', cachebust=true) | safe }}">
+<link rel="stylesheet" href="{{ get_url(path='css/layout.css', cachebust=true) | safe }}">
+{% if not (is_desktop_os is defined and is_desktop_os) %}
+<link rel="stylesheet" href="{{ get_url(path='css/components/banner.css', cachebust=true) | safe }}">
+<link rel="stylesheet" href="{{ get_url(path='css/components/nav.css', cachebust=true) | safe }}">
+<link rel="stylesheet" href="{{ get_url(path='css/components/desktop_launch.css', cachebust=true) | safe }}">
+{% endif %}
+<link rel="stylesheet" href="{{ get_url(path='css/components/panel.css', cachebust=true) | safe }}">
+<link rel="stylesheet" href="{{ get_url(path='css/components/screensaver.css', cachebust=true) | safe }}">
+<link rel="stylesheet" href="{{ get_url(path='css/components/desert_golfing.css', cachebust=true) | safe }}">
+<link rel="stylesheet" href="{{ get_url(path='css/components/winamp.css', cachebust=true) | safe }}">
+<link rel="stylesheet" href="{{ get_url(path='css/components/search.css', cachebust=true) | safe }}">
+<link rel="stylesheet" href="{{ get_url(path='css/components/blog.css', cachebust=true) | safe }}">
+<link rel="stylesheet" href="{{ get_url(path='css/components/stickers.css', cachebust=true) | safe }}">
+{% if not (is_desktop_os is defined and is_desktop_os) %}
+<link rel="stylesheet" href="{{ get_url(path='css/components/footer.css', cachebust=true) | safe }}">
+{% endif %}
+<link rel="stylesheet" href="{{ get_url(path='css/components/gimmicks.css', cachebust=true) | safe }}">
+{% if is_desktop_os is defined and is_desktop_os %}
+<link rel="stylesheet" href="{{ get_url(path='css/desktop_mode.css', cachebust=true) | safe }}">
+{% endif %}
+<link rel="stylesheet" href="{{ get_url(path='css/components/cursor.css', cachebust=true) | safe }}">
 <link rel="icon" href="{{ get_url(path='favicon.ico') | safe }}">
-<style>
-  :root:not([data-theme="midnight"]):not([data-theme="windows"]):not([data-theme="cyber-y2k"]):not([data-theme="candy-2000"]):not([data-theme="scene-punk"]), [data-theme="paper"] {
-    {% if config.extra.colors.page_bg %}--bg-page: {{ config.extra.colors.page_bg }};{% endif %}
-    {% if config.extra.colors.grid_line %}--grid-line: {{ config.extra.colors.grid_line }};{% endif %}
-    {% if config.extra.colors.shell_bg %}--shell-bg: {{ config.extra.colors.shell_bg }};{% endif %}
-    {% if config.extra.colors.panel_bg %}--panel-bg: {{ config.extra.colors.panel_bg }};{% endif %}
-    {% if config.extra.colors.panel_inner_bg %}--panel-inner-bg: {{ config.extra.colors.panel_inner_bg }};{% endif %}
-    {% if config.extra.colors.panel_border %}--panel-border: {{ config.extra.colors.panel_border }};{% endif %}
-    {% if config.extra.colors.panel_header_top %}--panel-header-top: {{ config.extra.colors.panel_header_top }};{% endif %}
-    {% if config.extra.colors.panel_header_bot %}--panel-header-bot: {{ config.extra.colors.panel_header_bot }};{% endif %}
-    {% if config.extra.colors.term_green %}--term-green: {{ config.extra.colors.term_green }};{% endif %}
-    {% if config.extra.colors.accent_gold %}--accent-gold: {{ config.extra.colors.accent_gold }};{% endif %}
-    {% if config.extra.colors.accent_red %}--accent-red: {{ config.extra.colors.accent_red }};{% endif %}
-  }
-</style>

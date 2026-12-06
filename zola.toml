@@ -29,7 +29,6 @@ author = "spatoa"
 author_name = "Lachlan (spatoa)"
 git_url = "https://git.lachlans.world"
 ctf_url = "https://ctf.lachlans.world"
-golf_url = "https://www.lachlans.world/golf"
 default_theme = "windows"
 avatar_icon = "&#x1F5B5;"
 avatar_img = "images/frutiger_user.svg"
@@ -50,24 +49,9 @@ ticker_items = [
     "NO THANK YOU TO DNS, YOU SUCK",
 ]
 
-# Customizable Color Palette (injected into CSS root variables)
-[extra.colors]
-page_bg = "#f4f1ea"
-grid_line = "rgba(120, 110, 95, 0.2)"
-shell_bg = "#ffffff"
-panel_bg = "#f9f8f5"
-panel_inner_bg = "#ffffff"
-panel_border = "#9e978b"
-panel_header_top = "#1b3a4b"
-panel_header_bot = "#0f2430"
-term_green = "#008f11"
-accent_gold = "#b45309"
-accent_red = "#b91c1c"
-
 # Localizable UI Strings (ready for i18n / multi-lingual translations)
 [extra.strings]
 skip_to_content = "Skip to main content"
-ticker_text = "WELCOME TO MY WEBSITE ♦♦ LACHLAN'S WORLD \"WEB 2.0\" RELAUNCH IS LIVE ♦♦ ZERO FRAMEWORKS, PURE JS NONSENSE ♦♦ LACHLAN HAS A NEW SERVER (THIS ONE) ♦♦ BEST VIEWED AT 1024x768 IN MOZILLA FIREFOX ♦♦ FIRST-CLASS IPV6 TRAFFIC ONLY!! ♦♦ UNDER CONSTRUCTION INDEFINITELY ♦♦ VISITOR COUNT: IDK? ♦♦ HUGE THANK YOU TO TCP/IP ♦♦ LACHLAN ROCKS ♦♦ BUY LACHLAN A COKE ZERO ♦♦ NO THANK YOU TO DNS, YOU SUCK"
 last_updated_prefix = "LAST UPDATED:"
 sys_status_tag = "SYS_STATUS: OPERATIONAL"
 
@@ -76,8 +60,6 @@ nav_home = "[ HOME ]"
 nav_blog = "[ BLOG ]"
 nav_golf = "[ GOLF ]"
 nav_ctf = "[ CTF ↗ ]"
-nav_git = "[ GIT ↗ ]"
-nav_desktop = "[ 🖳 Desktop OS ]"
 # Site Search
 search_label = "SEARCH:"
 search_placeholder = "Search... ⌕"
@@ -102,7 +84,7 @@ header_about = "★ My Profile ★"
 header_posts = "★ Recent Posts & Bulletins ★"
 header_gimmicks = "★ Totally 100% Legitimate Virus Free Software ★"
 header_game = "★ Interactive Canvas ★"
-header_music = "★ Audio Deck ★"
+header_music = "★ Audio Deck / Sequencer ★"
 header_status = "★ Server Status ★"
 header_desktop_os = "★ Interactive Desktop OS ★"
 desktop_launch_icon = "&#x1F5B3;"
@@ -112,7 +94,7 @@ header_tags = "★ Tag Cloud / Index ★"
 header_tag_single = "★ Tagged Entries:"
 
 # About Panel Content & Labels
-about_bio = "Welcome to my contribution to the World Wide Web. I am a programmer and cybersecurity graduate into radiofrequency systems, CTF challenges, Linux, and most recently the Reticulum Network Stack. This site is my digital footprint, designed with charm of websites I grew up with."
+about_bio = "Welcome to my contribution to the World Wide Web. I am a programmer and cybersecurity graduate into radiofrequency systems, CTF challenges, Linux, and most recently the Reticulum Network Stack. This site is my digital footprint, designed with the charm of websites I grew up with."
 about_avatar_caption = "USER"
 about_interests = "Radiofrequency, CTFs, Reticulum, Linux, Homelab"
 about_label_handle = "Handle:"
@@ -156,7 +138,6 @@ blog_next_page = "Older Posts »"
 
 # Post View Strings
 post_author_prefix = "Author:"
-post_date_prefix = "Published:"
 post_updated_prefix = "Last Updated:"
 post_posted_prefix = "First Posted:"
 post_reading_time_prefix = "Reading Time:"
@@ -166,8 +147,7 @@ post_return_blog = "[ Return to Blog Archive ]"
 post_prev = "« Prev:"
 post_next = "Next:"
 
-# Construction & Error Strings
-construction_notice = "⚠ UNDER CONSTRUCTION • WASM ARCADE IN PROGRESS ⚠"
+# Error Strings
 error_404_header = "★ 404 Not Found ★"
 error_404_message = "The requested page or bulletin could not be found on this server."
 

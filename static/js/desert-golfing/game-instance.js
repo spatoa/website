@@ -460,6 +460,7 @@
         cancelAnimationFrame(animFrameId);
         animFrameId = null;
       }
+      inputController.detach();
     }
 
     function stop() {

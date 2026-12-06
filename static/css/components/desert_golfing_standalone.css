@@ -35,6 +35,14 @@ body.golf-standalone-page {
   justify-content: center;
 }
 
+.golf-main {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
 #desert-golfing-canvas {
   display: block;
   /* Maintain fixed 16:9 aspect ratio and fit cleanly inside the browser window */

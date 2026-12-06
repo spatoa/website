@@ -123,6 +123,7 @@
    */
   function bindViewport(canvas, onResize) {
     let pendingRaf = null;
+    const pendingTimers = new Set();
 
     function getViewportDimensions() {
       let w = window.innerWidth;
@@ -155,18 +156,44 @@
       });
     }
 
+    function scheduleOrientationResize(delayMs) {
+      const id = setTimeout(function () {
+        pendingTimers.delete(id);
+        notifyResize();
+      }, delayMs);
+      pendingTimers.add(id);
+    }
+
+    function handleOrientationChange() {
+      notifyResize();
+      scheduleOrientationResize(120);
+      scheduleOrientationResize(300);
+    }
+
     window.addEventListener('resize', notifyResize, { passive: true });
     if (window.visualViewport) {
       window.visualViewport.addEventListener('resize', notifyResize, { passive: true });
     }
-    window.addEventListener('orientationchange', function () {
-      notifyResize();
-      setTimeout(notifyResize, 120);
-      setTimeout(notifyResize, 300);
-    }, { passive: true });
+    window.addEventListener('orientationchange', handleOrientationChange, { passive: true });
 
     // Initial trigger
     notifyResize();
+
+    return function unbind() {
+      window.removeEventListener('resize', notifyResize);
+      if (window.visualViewport) {
+        window.visualViewport.removeEventListener('resize', notifyResize);
+      }
+      window.removeEventListener('orientationchange', handleOrientationChange);
+      if (pendingRaf) {
+        cancelAnimationFrame(pendingRaf);
+        pendingRaf = null;
+      }
+      pendingTimers.forEach(function (id) {
+        clearTimeout(id);
+      });
+      pendingTimers.clear();
+    };
   }
 
   window.PWARuntime = {

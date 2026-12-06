@@ -8,9 +8,9 @@
   <link rel="icon" href="{{ get_url(path='favicon.ico') | safe }}">
   <link rel="stylesheet" href="{{ get_url(path='css/components/bsod.css', cachebust=true) | safe }}">
 </head>
-<body class="bsod-page" id="bsod-screen" tabindex="0">
+<body class="bsod-page" id="bsod-screen" tabindex="0" data-home-url="/">
   <main class="bsod-container" role="main">
-    <div class="bsod-title-badge">LACHLAN'S WORLD // SYSTEM RECOVERY CONSOLE</div>
+    <h1 class="bsod-title-badge">LACHLAN'S WORLD // SYSTEM RECOVERY CONSOLE</h1>
 
     <div class="bsod-header">
       *** STOP: 0x00000404 (0xDEADBEEF, 0x00000000, 0x00000000, 0x00000000)<br>
@@ -44,7 +44,7 @@
       <div class="bsod-tech-line">*** DUMP: Beginning dump of physical memory... Dump complete.<span class="bsod-cursor" aria-hidden="true"></span></div>
     </div>
 
-    <div class="bsod-section" style="margin-top: 20px;">
+    <div class="bsod-section bsod-reboot-prompt">
       Press any key or click anywhere to reboot system. Or choose an emergency mode:
     </div>
 
@@ -55,34 +55,6 @@
     </nav>
   </main>
 
-  <script>
-    (function () {
-      'use strict';
-      var homeUrl = "{{ get_url(path='/') }}";
-      var redirected = false;
-
-      function rebootToHome() {
-        if (redirected) return;
-        redirected = true;
-        window.location.href = homeUrl;
-      }
-
-      // Any keyboard press reboots to home
-      window.addEventListener('keydown', function (e) {
-        // Allow tab/shift-tab for keyboard accessibility navigation between buttons
-        if (e.key === 'Tab' || e.key === 'Shift') return;
-        rebootToHome();
-      });
-
-      // Clicking anywhere outside recovery action links reboots to home
-      document.addEventListener('click', function (e) {
-        if (e.target.closest('a')) {
-          // Allow clicking specific navigation links
-          return;
-        }
-        rebootToHome();
-      });
-    })();
-  </script>
+  <script src="{{ get_url(path='js/bsod-404.js', cachebust=true) | safe }}" defer></script>
 </body>
 </html>

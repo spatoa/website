@@ -261,45 +261,15 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
-    background: #0f1c30;
-    border: 1px solid #1a365d;
+    background: var(--stamp-bg);
+    border: 1px solid var(--stamp-border);
     padding: 3px 8px;
     margin: 6px 0;
-    color: #a8c4e4;
+    color: var(--stamp-color);
     font-size: 10px;
     font-family: "Lucida Console", Monaco, monospace;
 }
 
-[data-theme="paper"] .update-stamp {
-    background: #e5e0d4;
-    border-color: #b5ad9e;
-    color: #2b3a4a;
-}
-
-[data-theme="windows"] .update-stamp {
-    background: #d4d0c8;
-    border-color: #808080;
-    color: #000000;
-}
-
-[data-theme="cyber-y2k"] .update-stamp {
-    background: #131c2b;
-    border-color: #00ff80;
-    color: #00ff80;
-}
-
-[data-theme="candy-2000"] .update-stamp {
-    background: #dbeafe;
-    border-color: #38bdf8;
-    color: #0369a1;
-}
-
-[data-theme="scene-punk"] .update-stamp {
-    background: #1e1e1e;
-    border-color: #ff1493;
-    color: #ff69b4;
-}
-
 .update-stamp .separator {
-    color: #888;
+    color: var(--text-muted);
 }

@@ -6,33 +6,9 @@
     display: flex;
     align-items: center;
     gap: 4px;
-    background: #f0ece3;
-    border: 1px inset var(--bevel-dark);
+    background: var(--well-bg);
+    border: 1px inset var(--well-border);
     padding: 2px 4px;
-}
-
-[data-theme="windows"] .search-box {
-    background: #d4d0c8;
-}
-
-[data-theme="midnight"] .search-box {
-    background: #0b0f17;
-    border-color: #334155;
-}
-
-[data-theme="cyber-y2k"] .search-box {
-    background: #0c131d;
-    border-color: #00ff80;
-}
-
-[data-theme="candy-2000"] .search-box {
-    background: #e0f2fe;
-    border-color: #38bdf8;
-}
-
-[data-theme="scene-punk"] .search-box {
-    background: #141414;
-    border-color: #ff1493;
 }
 
 .search-label {
@@ -51,45 +27,20 @@
 }
 
 .search-input {
-    background: #ffffff;
-    border: 1px inset var(--bevel-dark);
+    background: var(--input-bg);
+    border: 1px inset var(--input-border);
     font-family: Tahoma, sans-serif;
     font-size: 10px;
     font-weight: bold;
     padding: 2px 18px 2px 5px;
-    color: #000;
+    color: var(--input-color);
     outline: none;
     width: 130px;
     box-sizing: border-box;
 }
 
 [data-theme="windows"] .search-input {
-    background: #ffffff;
-    border: 2px inset #ffffff;
-}
-
-[data-theme="midnight"] .search-input {
-    background: #1e293b;
-    color: #f8fafc;
-    border-color: #475569;
-}
-
-[data-theme="cyber-y2k"] .search-input {
-    background: #090e16;
-    color: #00ff80;
-    border-color: #00ff80;
-}
-
-[data-theme="candy-2000"] .search-input {
-    background: #ffffff;
-    color: #0f172a;
-    border-color: #38bdf8;
-}
-
-[data-theme="scene-punk"] .search-input {
-    background: #000000;
-    color: #ff69b4;
-    border-color: #ff1493;
+    border: 2px inset var(--input-border);
 }
 
 .search-clear-btn {
@@ -99,7 +50,7 @@
     transform: translateY(-50%);
     background: transparent;
     border: none;
-    color: #666;
+    color: var(--search-clear-color);
     font-size: 12px;
     line-height: 1;
     font-weight: bold;
@@ -108,15 +59,7 @@
 }
 
 .search-clear-btn:hover {
-    color: #b91c1c;
-}
-
-[data-theme="midnight"] .search-clear-btn {
-    color: #94a3b8;
-}
-
-[data-theme="midnight"] .search-clear-btn:hover {
-    color: #f87171;
+    color: var(--search-clear-hover);
 }
 
 /* Floating Retro Dropdown Window */
@@ -141,7 +84,7 @@
 
 .search-results-header {
     background: linear-gradient(to right, var(--panel-header-top), var(--panel-header-bot));
-    color: #ffffff;
+    color: var(--panel-header-text);
     padding: 3px 6px;
     display: flex;
     justify-content: space-between;
@@ -157,9 +100,9 @@
 }
 
 .search-close-btn {
-    background: #d4d0c8;
+    background: var(--window-btn-bg);
     border: 1px outset var(--bevel-light);
-    color: #000;
+    color: var(--window-btn-color);
     font-family: monospace;
     font-size: 10px;
     font-weight: bold;
@@ -169,24 +112,18 @@
 }
 
 .search-close-btn:hover {
-    background: #e8e4dc;
+    background: var(--desktop-btn-hover-bg);
 }
 
 .search-close-btn:active {
     border-style: inset;
 }
 
-[data-theme="midnight"] .search-close-btn {
-    background: #334155;
-    color: #f8fafc;
-    border-color: #64748b;
-}
-
 .search-status-bar {
     font-family: "Lucida Console", Monaco, monospace;
     font-size: 9px;
     padding: 3px 8px;
-    color: var(--text-dim, #666);
+    color: var(--text-muted);
     background: var(--panel-bg);
     border-bottom: 1px solid var(--panel-border);
 }
@@ -216,26 +153,20 @@
 
 .search-result-item:hover,
 .search-result-item.selected {
-    background: #000080;
-    color: #ffffff;
+    background: var(--item-selected-bg);
+    color: var(--item-selected-color);
 }
 
 .search-result-item:hover .search-result-link,
 .search-result-item.selected .search-result-link {
-    color: #ffffff;
+    color: var(--item-selected-color);
 }
 
 .search-result-item:hover .search-result-badge,
 .search-result-item.selected .search-result-badge {
-    background: #ffffff;
-    color: #000080;
-    border-color: #ffffff;
-}
-
-[data-theme="midnight"] .search-result-item:hover,
-[data-theme="midnight"] .search-result-item.selected {
-    background: #1e3a8a;
-    color: #ffffff;
+    background: var(--item-selected-color);
+    color: var(--item-selected-bg);
+    border-color: var(--item-selected-color);
 }
 
 .search-result-row {
@@ -259,7 +190,7 @@
     padding: 1px 4px;
     background: var(--panel-bg);
     border: 1px solid var(--panel-border);
-    color: var(--text-dim, #666);
+    color: var(--text-muted);
     flex-shrink: 0;
 }
 

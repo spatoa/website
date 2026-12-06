@@ -1,23 +1,19 @@
 #!/usr/bin/env node
 /**
  * @file scripts/test-desert-golfing.js
- * @description Comprehensive automated verification test suite for Desert Golfing.
- * Verifies mathematical determinism, spline mechanics, CRC32 persistence,
- * hole chaining continuity, physics simulation, and public API contracts.
+ * @description Comprehensive automated verification test suite for Desert Golfing
+ * and Sequencer Blueprint serialization.
  * Zero external dependencies.
  */
 
 const assert = require('assert');
-const path = require('path');
 
-// 1. Test Modular Subsystems directly from static/js/desert-golfing/
 const ModularDesertGolfing = require('../static/js/desert-golfing/index.js');
-const Config = require('../static/js/desert-golfing/config.js');
 const MathUtils = require('../static/js/desert-golfing/math.js');
 const SaveManager = require('../static/js/desert-golfing/save-manager.js');
 const TerrainWorld = require('../static/js/desert-golfing/terrain-world.js');
 const PhysicsEngine = require('../static/js/desert-golfing/physics-engine.js');
-const TerrainRenderer = require('../static/js/desert-golfing/terrain-renderer.js');
+const SequencerBlueprint = require('../static/js/sequencer/blueprint.js');
 
 let totalTests = 0;
 let passedTests = 0;
@@ -35,8 +31,18 @@ function it(name, fn) {
   }
 }
 
+function createMockLocalStorage() {
+  const store = new Map();
+  return {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => { store.set(k, String(v)); },
+    removeItem: (k) => { store.delete(k); },
+    clear: () => { store.clear(); }
+  };
+}
+
 function runSuite() {
-  console.log('\n=== RUNNING DESERT GOLFING AUTOMATED VERIFICATION SUITE ===\n');
+  console.log('\n=== RUNNING AUTOMATED VERIFICATION SUITE ===\n');
 
   console.log('Suite 1: Deterministic Math & PRNG');
   it('hash32 produces consistent 32-bit unsigned integers', () => {
@@ -58,7 +64,6 @@ function runSuite() {
       assert(v >= 0 && v < 1, `Value ${v} out of range [0, 1)`);
       sequence.push(v);
     }
-    // Repeat with same seed: must match exactly
     const prng2 = MathUtils.mulberry32(123456);
     for (let i = 0; i < 100; i++) {
       assert.strictEqual(prng2(), sequence[i], `Mismatch at iteration ${i}`);
@@ -81,7 +86,6 @@ function runSuite() {
   it('Catmull-Rom slope correctly evaluates instantaneous derivative', () => {
     const p0 = 10, p1 = 20, p2 = 30, p3 = 40;
     const dx = 40.0;
-    // For linearly spaced points, slope is constant: dy/dx = (30 - 20) / 40 = 0.25
     const slope = MathUtils.evaluateCatmullRomSlope(p0, p1, p2, p3, 0.5, dx);
     assert(Math.abs(slope - 0.25) < 1e-9, `Expected slope ~0.25, got ${slope}`);
   });
@@ -96,7 +100,6 @@ function runSuite() {
 
   console.log('\nSuite 2: CRC32 Checksum & Save State Management');
   it('computeCRC32 matches standard IEEE 802.3 test vectors', () => {
-    // Standard test vector: "123456789" -> 0xcbf43926
     const crc = SaveManager.computeCRC32('123456789');
     assert.strictEqual(crc.toLowerCase(), 'cbf43926');
   });
@@ -135,30 +138,72 @@ function runSuite() {
   });
 
   it('SaveManager migrates legacy schemas seamlessly to v1', () => {
-    SaveManager.clear();
-    // Simulate legacy storage entry
-    const legacy = {
-      hole: 7,
-      totalStrokes: 18,
-      seed: 894312,
-      sound: 'muted',
-      ball: { x: 500.1234, y: 150.5678 }
-    };
+    const prevWindow = global.window;
+    const mockStorage = createMockLocalStorage();
+    global.window = { localStorage: mockStorage };
 
-    // Use in-memory save trick or raw string
-    const globalStorage = (typeof window !== 'undefined' && window.localStorage);
-    if (globalStorage) {
-      globalStorage.setItem(SaveManager.STORAGE_KEY, JSON.stringify(legacy));
-    }
+    try {
+      SaveManager.clear();
+      const legacy = {
+        hole: 7,
+        totalStrokes: 18,
+        seed: 894312,
+        sound: 'muted',
+        ball: { x: 500.1234, y: 150.5678 }
+      };
 
-    const migrated = SaveManager.load();
-    if (migrated) {
+      mockStorage.setItem(SaveManager.STORAGE_KEY, JSON.stringify(legacy));
+      const migrated = SaveManager.load();
+
+      assert(migrated, 'Migrated payload must be returned');
       assert.strictEqual(migrated.version, 1);
       assert.strictEqual(migrated.current_hole, 7);
       assert.strictEqual(migrated.total_strokes, 18);
       assert.strictEqual(migrated.sound, 'muted');
       assert.strictEqual(migrated.ball_state.pos_x, 500.123);
       assert.strictEqual(migrated.ball_state.pos_y, 150.568);
+      assert.strictEqual(typeof migrated.checksum, 'string');
+    } finally {
+      global.window = prevWindow;
+    }
+  });
+
+  it('SaveManager rejects tampered or out-of-bounds v1 saves', () => {
+    const prevWindow = global.window;
+    const mockStorage = createMockLocalStorage();
+    global.window = { localStorage: mockStorage };
+
+    try {
+      SaveManager.clear();
+      const invalidPayload = {
+        version: 1,
+        master_seed: 894312,
+        current_hole: 999999999,
+        total_strokes: 0,
+        sound: 'active',
+        ball_state: { pos_x: 60, pos_y: 140, vel_x: 0, vel_y: 0 },
+        last_rest_pos: { x: 60, y: 140 }
+      };
+      invalidPayload.checksum = SaveManager.computeCRC32(JSON.stringify(invalidPayload));
+      mockStorage.setItem(SaveManager.STORAGE_KEY, JSON.stringify(invalidPayload));
+
+      const loaded = SaveManager.load();
+      assert.strictEqual(loaded, null, 'Out-of-bounds current_hole must be rejected');
+
+      SaveManager.save({
+        master_seed: 894312,
+        current_hole: 3,
+        total_strokes: 5,
+        sound: 'active',
+        ball_state: { pos_x: 10, pos_y: 20, vel_x: 0, vel_y: 0 }
+      });
+      const raw = JSON.parse(mockStorage.getItem(SaveManager.STORAGE_KEY));
+      raw.total_strokes = 999;
+      mockStorage.setItem(SaveManager.STORAGE_KEY, JSON.stringify(raw));
+
+      assert.strictEqual(SaveManager.load(), null, 'Tampered checksum must be rejected');
+    } finally {
+      global.window = prevWindow;
     }
   });
 
@@ -173,24 +218,37 @@ function runSuite() {
     let prevCup = hole1.cupX;
     for (let h = 2; h <= 50; h++) {
       const info = world.getHoleInfo(h, 470);
-      assert.strictEqual(info.teeX, prevCup, `Hole ${h} teeX must strictly equal Hole ${h-1} cupX`);
+      assert.strictEqual(info.teeX, prevCup, `Hole ${h} teeX must strictly equal Hole ${h - 1} cupX`);
       assert(info.cupX > info.teeX, `Hole ${h} cupX must be further right than teeX`);
       prevCup = info.cupX;
     }
+  });
+
+  it('getHoleInfo scales iteratively to hole 5000 without stack overflow and invalidates on resize', () => {
+    let dynamicHeight = 270;
+    const world = TerrainWorld.createTerrainWorld(894312, () => dynamicHeight, 3.5);
+
+    const h5000 = world.getHoleInfo(5000, 470);
+    assert.strictEqual(h5000.holeIndex, 5000);
+    assert(Number.isFinite(h5000.cupX) && h5000.cupX > 60);
+
+    const h1Before = world.getHoleInfo(1, 470);
+    dynamicHeight = 360;
+    const h1After = world.getHoleInfo(1, 640);
+    assert.notStrictEqual(h1After.cupX, h1Before.cupX, 'Cache must invalidate when viewport width changes');
+    assert.notStrictEqual(h1After.cupY, h1Before.cupY, 'Cache must invalidate when viewport height changes');
   });
 
   it('Green flattening smooths terrain around cups and physical elevation cuts U-trench only for active cup', () => {
     const world = TerrainWorld.createTerrainWorld(894312, 270, 3.5);
     const h1 = world.getHoleInfo(1, 470);
 
-    // Active cup physical elevation must reflect cup trench depth (3 * 3.5 = 10.5)
     const physElevationAtCup = world.getPhysicalElevation(h1.cupX, 1, 470);
     const duneElevationAtCup = world.getDuneElevation(h1.cupX, 1, 470);
 
     assert(physElevationAtCup > duneElevationAtCup, 'Physical elevation inside cup must be deeper than surface');
     assert.strictEqual(physElevationAtCup, h1.cupY + world.cupDepth, 'Trench bottom must equal cupY + cupDepth');
 
-    // Surface normal inside cup must point straight up
     const normInCup = world.getSurfaceNormal(h1.cupX, 1, 470);
     assert.strictEqual(normInCup.nx, 0);
     assert.strictEqual(normInCup.ny, -1);
@@ -220,7 +278,6 @@ function runSuite() {
     const h1 = world.getHoleInfo(1, 470);
     const groundY = world.getPhysicalElevation(h1.teeX, 1, 470);
 
-    // Position ball in air above tee
     const ball = {
       x: h1.teeX,
       y: groundY - 40,
@@ -232,7 +289,6 @@ function runSuite() {
     const dt = 1.0 / 60.0;
     let didLand = false;
 
-    // Simulate up to 240 ticks (4 seconds of simulated time)
     for (let tick = 0; tick < 240; tick++) {
       const candidate = PhysicsEngine.stepVerlet(ball, dt);
       PhysicsEngine.resolveGroundCollision(candidate, h1, 1, world, 470, dt, true, null);
@@ -328,10 +384,163 @@ function runSuite() {
     assert.strictEqual(typeof ballState.pos_y, 'number');
     assert.strictEqual(ballState.state, 'IDLE');
 
-    // Test sound toggle
     const initialSound = instance.toggleSound();
     const secondSound = instance.toggleSound();
     assert.strictEqual(secondSound, !initialSound, 'toggleSound must toggle sound state boolean');
+  });
+
+  it('InputController does not attach window touch listeners when PointerEvent is supported', () => {
+    const prevWindow = global.window;
+    const windowAdds = [];
+    const windowRemoves = [];
+    const canvasAdds = [];
+    const canvasRemoves = [];
+
+    global.window = {
+      PointerEvent: function () {},
+      addEventListener: (type, fn, opts) => windowAdds.push({ type, fn, opts }),
+      removeEventListener: (type, fn) => windowRemoves.push({ type, fn })
+    };
+
+    const mockCanvas = {
+      addEventListener: (type, fn, opts) => canvasAdds.push({ type, fn, opts }),
+      removeEventListener: (type, fn) => canvasRemoves.push({ type, fn }),
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: 470, height: 250 })
+    };
+
+    try {
+      const controller = ModularDesertGolfing.InputController.createInputController(mockCanvas, {
+        getBall: () => ({ x: 60, y: 140 }),
+        getCameraX: () => 0,
+        getWorldScale: () => 1,
+        getState: () => 'IDLE',
+        getCurrentHole: () => 1,
+        onStartDrag: () => {},
+        onUpdateDrag: () => {},
+        onFireStroke: () => {},
+        onCancelDrag: () => {},
+        onResetStage: () => {}
+      });
+
+      controller.attach();
+      assert.deepStrictEqual(
+        canvasAdds.map((e) => e.type),
+        ['pointerdown', 'pointermove', 'pointerup', 'pointercancel']
+      );
+      assert.strictEqual(windowAdds.length, 0, 'Must not attach window touch listeners when PointerEvent is present');
+
+      controller.detach();
+      assert.deepStrictEqual(
+        canvasRemoves.map((e) => e.type),
+        ['pointerdown', 'pointermove', 'pointerup', 'pointercancel']
+      );
+      assert.strictEqual(windowRemoves.length, 0);
+    } finally {
+      global.window = prevWindow;
+    }
+  });
+
+  it('GameInstance.pause() detaches input listeners', () => {
+    const prevWindow = global.window;
+    const prevRaf = global.requestAnimationFrame;
+    const prevCaf = global.cancelAnimationFrame;
+    const canvasAdds = [];
+    const canvasRemoves = [];
+
+    global.window = {
+      PointerEvent: function () {},
+      addEventListener: () => {},
+      removeEventListener: () => {}
+    };
+    global.requestAnimationFrame = () => 42;
+    global.cancelAnimationFrame = () => {};
+
+    const mockCtx = {
+      clearRect: () => {}, save: () => {}, restore: () => {}, scale: () => {},
+      fillRect: () => {}, beginPath: () => {}, moveTo: () => {}, lineTo: () => {},
+      closePath: () => {}, fill: () => {}, stroke: () => {}, arc: () => {},
+      fillText: () => {}, measureText: () => ({ width: 10 }), setLineDash: () => {}
+    };
+    const mockCanvas = {
+      width: 470,
+      height: 250,
+      getContext: () => mockCtx,
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: 470, height: 250 }),
+      addEventListener: (type, fn) => canvasAdds.push({ type, fn }),
+      removeEventListener: (type, fn) => canvasRemoves.push({ type, fn }),
+      style: {}
+    };
+
+    try {
+      const instance = ModularDesertGolfing.createInstance(mockCanvas);
+      instance.start();
+      assert.strictEqual(canvasAdds.length, 4, 'start() should attach pointer listeners');
+
+      instance.pause();
+      assert.strictEqual(canvasRemoves.length, 4, 'pause() should detach pointer listeners');
+      assert.deepStrictEqual(
+        canvasRemoves.map((e) => e.type),
+        canvasAdds.map((e) => e.type)
+      );
+    } finally {
+      global.window = prevWindow;
+      global.requestAnimationFrame = prevRaf;
+      global.cancelAnimationFrame = prevCaf;
+    }
+  });
+
+  console.log('\nSuite 6: Sequencer Blueprint Serialization & Validation');
+  it('SequencerBlueprint roundtrips multi-track patterns accurately', () => {
+    const t1 = SequencerBlueprint.createTrack(0, 2);
+    t1.steps[0][0] = true;
+    t1.steps[5][11] = true;
+    t1.muted = true;
+
+    const t2 = SequencerBlueprint.createTrack(1, 2);
+    t2.instrument = 'bell';
+    t2.octave = 5;
+    t2.steps[16][4] = true;
+
+    const encoded = SequencerBlueprint.encodeBlueprint({
+      bars: 2,
+      bpm: 145,
+      loop: false,
+      tracks: [t1, t2]
+    });
+
+    assert(encoded.startsWith('0'), 'Encoded blueprint must carry 0 version prefix');
+    const decoded = SequencerBlueprint.decodeBlueprint(encoded);
+
+    assert.strictEqual(decoded.bars, 2);
+    assert.strictEqual(decoded.bpm, 145);
+    assert.strictEqual(decoded.loop, false);
+    assert.strictEqual(decoded.tracks.length, 2);
+    assert.strictEqual(decoded.tracks[0].muted, true);
+    assert.strictEqual(decoded.tracks[0].steps[0][0], true);
+    assert.strictEqual(decoded.tracks[0].steps[5][11], true);
+    assert.strictEqual(decoded.tracks[1].instrument, 'bell');
+    assert.strictEqual(decoded.tracks[1].octave, 5);
+    assert.strictEqual(decoded.tracks[1].steps[16][4], true);
+  });
+
+  it('SequencerBlueprint rejects malformed inputs and clamps/sanitizes invalid track fields', () => {
+    assert.throws(() => SequencerBlueprint.decodeBlueprint(''), /valid/i);
+    assert.throws(() => SequencerBlueprint.decodeBlueprint('   '), /empty/i);
+    assert.throws(() => SequencerBlueprint.decodeBlueprint('0not-valid-base64!!!'), /decode/i);
+
+    const malicious = '0' + Buffer.from(JSON.stringify({
+      v: 1,
+      b: 999,
+      t: NaN,
+      k: [{ i: '<script>', o: 99, v: -50, m: 0, s: ['1'] }]
+    }), 'utf8').toString('base64');
+
+    const decoded = SequencerBlueprint.decodeBlueprint(malicious);
+    assert.strictEqual(decoded.bars, SequencerBlueprint.MAX_BARS);
+    assert.strictEqual(decoded.bpm, 130);
+    assert.strictEqual(decoded.tracks[0].instrument, 'square');
+    assert.strictEqual(decoded.tracks[0].octave, SequencerBlueprint.MAX_OCTAVE);
+    assert.strictEqual(decoded.tracks[0].volume, 0);
   });
 
   console.log(`\nAll ${passedTests}/${totalTests} tests passed successfully!\n`);

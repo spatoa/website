@@ -232,6 +232,12 @@ body.desktop-os-page {
     transition: transform 0.15s ease, opacity 0.15s ease;
 }
 
+/* Audio Deck Sequencer Window Dimensions in Desktop Mode */
+.desktop-windows-layer #music-player.panel {
+    width: 440px;
+    max-width: calc(100vw - 20px);
+}
+
 .desktop-windows-layer .panel.window-focused {
     z-index: 500;
     box-shadow: 6px 10px 24px rgba(0, 0, 0, 0.7);
@@ -275,9 +281,9 @@ body.desktop-os-page {
     padding: 0;
     font-size: 9px;
     line-height: 12px;
-    background: #d4d0c8;
+    background: var(--window-btn-bg);
     border: 1px outset var(--bevel-light);
-    color: #000;
+    color: var(--window-btn-color);
     font-weight: bold;
     cursor: pointer;
     touch-action: manipulation;
@@ -285,6 +291,36 @@ body.desktop-os-page {
 
 .desktop-windows-layer .panel-header .window-btn:active {
     border-style: inset;
+}
+
+/* Specific Desktop Window Widths & Padding Helpers */
+.desktop-window-sm {
+    padding: 6px;
+}
+
+.desktop-win-reader {
+    width: 580px;
+    max-width: calc(100vw - 20px);
+}
+
+.desktop-win-explorer {
+    width: 600px;
+    max-width: calc(100vw - 20px);
+}
+
+.desktop-win-stickers {
+    width: 340px;
+    max-width: calc(100vw - 20px);
+}
+
+.desktop-win-settings {
+    width: 520px;
+    max-width: calc(100vw - 20px);
+}
+
+.desktop-win-golf {
+    width: 490px;
+    max-width: calc(100vw - 20px);
 }
 
 /* In-Desktop Blog Reader Window (Blog_Reader.exe) */
@@ -296,6 +332,22 @@ body.desktop-os-page {
     flex-direction: column;
     height: 420px;
     max-height: calc(100vh - 160px);
+    padding: 6px;
+}
+
+.reader-article-title {
+    font-size: 18px;
+    margin: 4px 0;
+}
+
+.reader-article-hr {
+    margin: 8px 0;
+}
+
+.reader-empty-msg {
+    padding: 12px;
+    color: var(--text-muted);
+    font-style: italic;
 }
 
 .reader-toolbar {
@@ -371,6 +423,35 @@ body.desktop-os-page {
     height: 440px;
     max-height: calc(100vh - 160px);
     background: var(--shell-bg);
+    padding: 4px;
+}
+
+.explorer-sort-col {
+    cursor: pointer;
+}
+
+.explorer-floppy-msg {
+    padding: 24px;
+    text-align: center;
+    color: var(--text-muted);
+    font-family: "Lucida Console", Monaco, monospace;
+}
+
+.explorer-floppy-icon {
+    font-size: 32px;
+    margin-bottom: 8px;
+}
+
+.explorer-search-empty {
+    cursor: default;
+    font-style: italic;
+    color: var(--text-muted);
+}
+
+.explorer-result-snippet {
+    font-size: 9px;
+    color: var(--text-muted);
+    margin-top: 2px;
 }
 
 .explorer-menubar {
@@ -462,6 +543,7 @@ body.desktop-os-page {
 }
 
 .explorer-search-box {
+    position: relative;
     margin-left: auto;
     flex-shrink: 0;
     padding: 1px 4px;
@@ -918,15 +1000,6 @@ body.desktop-os-page {
     font-weight: bold;
 }
 
-/* Grid Mode Hide Rule: When outside Desktop OS page or in mobile isolated mode, hide all window controls */
-:not(.desktop-os-page) .window-controls,
-body.desktop-mobile-isolated .window-controls,
-:not(.desktop-os-page) .win-buttons button[aria-label="Minimize"],
-:not(.desktop-os-page) #win-min-btn,
-:not(.desktop-os-page) #music-min-btn {
-    display: none !important;
-}
-
 /* Settings / Display Properties Window */
 .settings-panel-body {
     background: var(--panel-bg);
@@ -934,6 +1007,122 @@ body.desktop-mobile-isolated .window-controls,
     flex-direction: column;
     gap: 8px;
     font-family: Tahoma, sans-serif;
+    padding: 6px;
+}
+
+.settings-btn-group {
+    display: flex;
+    gap: 4px;
+    flex-wrap: wrap;
+    flex: 1;
+}
+
+.settings-btn-compact {
+    padding: 2px 7px;
+    font-size: 10px;
+    cursor: pointer;
+}
+
+.settings-file-input-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+}
+
+label.retro-btn:focus-within {
+    outline: 2px dashed var(--accent-gold, #b45309);
+    outline-offset: 2px;
+}
+
+.settings-url-row {
+    margin-top: 4px;
+}
+
+.settings-url-row[hidden] {
+    display: none;
+}
+
+.settings-url-input {
+    flex: 1;
+    font-size: 10px;
+    padding: 2px 4px;
+}
+
+.settings-row--mt {
+    margin-top: 6px;
+}
+
+.settings-row--mb {
+    margin-bottom: 6px;
+}
+
+.settings-fit-select {
+    max-width: 160px;
+}
+
+.settings-motion-label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+}
+
+.settings-motion-checkbox {
+    cursor: pointer;
+}
+
+.settings-fieldset--mt {
+    margin-top: 8px;
+}
+
+.settings-counter-label {
+    font-weight: bold;
+    font-family: "Lucida Console", Monaco, monospace;
+    font-size: 11px;
+    margin-bottom: 6px;
+}
+
+.settings-counter-box {
+    margin: 0 auto 6px auto;
+}
+
+.settings-counter-subtext {
+    font-size: 10px;
+    color: var(--text-muted);
+    font-style: italic;
+}
+
+.settings-meta-table {
+    width: 100%;
+    font-size: 10px;
+}
+
+.settings-status-connected {
+    color: var(--term-green);
+    font-weight: bold;
+}
+
+.settings-dialog-footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: 6px;
+    margin-top: 8px;
+    padding-top: 6px;
+    border-top: 1px dotted var(--panel-border);
+}
+
+.settings-dialog-btn {
+    padding: 3px 12px;
+}
+
+.settings-ok-btn {
+    font-weight: bold;
 }
 
 .settings-fieldset {
@@ -1107,10 +1296,6 @@ html.has-custom-wallpaper body.desktop-os-page {
 }
 
 /* Explorer Live Search Dropdown / Pane */
-.explorer-search-box {
-    position: relative;
-}
-
 .explorer-search-dropdown {
     position: absolute;
     top: 100%;
@@ -1146,8 +1331,8 @@ html.has-custom-wallpaper body.desktop-os-page {
 
 .explorer-search-result-item:hover,
 .explorer-search-result-item.active {
-    background: var(--link-color);
-    color: #ffffff;
+    background: var(--item-selected-bg);
+    color: var(--item-selected-color);
 }
 
 .explorer-result-title {

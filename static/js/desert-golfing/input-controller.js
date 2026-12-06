@@ -227,15 +227,13 @@
         canvas.addEventListener('touchcancel', handlePointerCancel, { passive: false });
 
         canvas.addEventListener('mousedown', handlePointerDown);
-        window.addEventListener('mousemove', handlePointerMove);
-        window.addEventListener('mouseup', handlePointerUp);
-      }
-
-      // Window drag safety net
-      if (typeof window !== 'undefined') {
-        window.addEventListener('touchmove', handleWindowTouchMove, { passive: false });
-        window.addEventListener('touchend', handleWindowTouchEnd, { passive: false });
-        window.addEventListener('touchcancel', handlePointerCancel, { passive: false });
+        if (typeof window !== 'undefined') {
+          window.addEventListener('mousemove', handlePointerMove);
+          window.addEventListener('mouseup', handlePointerUp);
+          window.addEventListener('touchmove', handleWindowTouchMove, { passive: false });
+          window.addEventListener('touchend', handleWindowTouchEnd, { passive: false });
+          window.addEventListener('touchcancel', handlePointerCancel, { passive: false });
+        }
       }
     }
 
@@ -256,14 +254,13 @@
         canvas.removeEventListener('touchcancel', handlePointerCancel);
 
         canvas.removeEventListener('mousedown', handlePointerDown);
-        window.removeEventListener('mousemove', handlePointerMove);
-        window.removeEventListener('mouseup', handlePointerUp);
-      }
-
-      if (typeof window !== 'undefined') {
-        window.removeEventListener('touchmove', handleWindowTouchMove);
-        window.removeEventListener('touchend', handleWindowTouchEnd);
-        window.removeEventListener('touchcancel', handlePointerCancel);
+        if (typeof window !== 'undefined') {
+          window.removeEventListener('mousemove', handlePointerMove);
+          window.removeEventListener('mouseup', handlePointerUp);
+          window.removeEventListener('touchmove', handleWindowTouchMove);
+          window.removeEventListener('touchend', handleWindowTouchEnd);
+          window.removeEventListener('touchcancel', handlePointerCancel);
+        }
       }
     }
 

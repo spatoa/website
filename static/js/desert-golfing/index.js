@@ -30,8 +30,11 @@
 ) {
   'use strict';
 
+  let registered = false;
   function registerCartridge() {
+    if (registered) return;
     if (typeof window !== 'undefined' && window.GameEngine && typeof window.GameEngine.registerCartridge === 'function') {
+      registered = true;
       window.GameEngine.registerCartridge('desert-golfing', {
         id: 'desert-golfing',
         title: 'Desert Golfing',
@@ -42,9 +45,9 @@
     }
   }
 
-  // Register cartridge immediately and on DOMContentLoaded
+  // Register cartridge immediately and on DOMContentLoaded if GameEngine loads later
   registerCartridge();
-  if (typeof window !== 'undefined') {
+  if (!registered && typeof window !== 'undefined') {
     window.addEventListener('DOMContentLoaded', registerCartridge);
   }
 

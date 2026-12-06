@@ -17,7 +17,7 @@
 /* 50/50 Desktop Portal Grid */
 .layout-portal {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: 10px;
     align-items: start;
 }
@@ -26,6 +26,8 @@
     display: flex;
     flex-direction: column;
     gap: 10px;
+    min-width: 0;
+    max-width: 100%;
 }
 
 /* Medium Screen Adaptations (769px - 980px): Prevents controls from cramping */
@@ -163,7 +165,7 @@
         width: 100%;
     }
 
-    .win-body canvas {
+    .game-viewport-wrap canvas {
         height: 160px;
     }
 

@@ -5,8 +5,8 @@
  * retro search results dropdown.
  *
  * @dependencies
- * - DOM: #site-search-input, #search-results-dropdown, #search-status-bar, #search-results-list
- * - window.SEARCH_CONFIG (injected inline in base.html)
+ * - DOM: #site-search-input, #search-results-dropdown, #search-status-bar, #search-results-list, #search-config-data
+ * - window.SiteStorage (static/js/storage-utils.js)
  *
  * @exports
  * - window.searchIndex
@@ -19,40 +19,45 @@
 (function () {
   'use strict';
 
-  var searchInput = document.getElementById('site-search-input');
-  var searchClearBtn = document.getElementById('site-search-clear');
-  var searchDropdown = document.getElementById('search-results-dropdown');
-  var searchCloseBtn = document.getElementById('search-close-btn');
-  var searchStatusBar = document.getElementById('search-status-bar');
-  var searchResultsList = document.getElementById('search-results-list');
+  const searchInput = document.getElementById('site-search-input');
+  const searchClearBtn = document.getElementById('site-search-clear');
+  const searchDropdown = document.getElementById('search-results-dropdown');
+  const searchCloseBtn = document.getElementById('search-close-btn');
+  const searchStatusBar = document.getElementById('search-status-bar');
+  const searchResultsList = document.getElementById('search-results-list');
 
   if (!searchInput || !searchDropdown || !searchResultsList) return;
 
+  const storage = window.SiteStorage;
+
   // Immediately ensure dropdown starts completely hidden
   searchDropdown.hidden = true;
-  searchDropdown.style.display = 'none';
   if (searchClearBtn) {
     searchClearBtn.hidden = true;
-    searchClearBtn.style.display = 'none';
   }
 
-  var config = window.SEARCH_CONFIG || {};
-  var elasticlunrUrl = config.elasticlunrUrl || '/elasticlunr.min.js';
-  var searchIndexUrl = config.searchIndexUrl || '/search_index.en.js';
-  var loadingText = config.loadingText || 'Searching index...';
-  var noResultsText = config.noResultsText || 'No matching records found.';
-  var matchesSuffix = config.matchesSuffix || 'match(es) found';
+  const config = (storage && storage.readJsonConfig('search-config-data')) || window.SEARCH_CONFIG || {};
+  const elasticlunrUrl = config.elasticlunrUrl || '/elasticlunr.min.js';
+  const searchIndexUrl = config.searchIndexUrl || '/search_index.en.js';
+  const loadingText = config.loadingText || 'Searching index...';
+  const noResultsText = config.noResultsText || 'No matching records found.';
+  const matchesSuffix = config.matchesSuffix || 'match(es) found';
 
-  var searchIndexInstance = null;
-  var loadIndexPromise = null;
-  var debounceTimer = null;
-  var activeIndex = -1;
+  let searchIndexInstance = null;
+  let loadIndexPromise = null;
+  let debounceTimer = null;
+  let activeIndex = -1;
+  let isExplicitlyClosed = false;
 
   function toRelativeAssetUrl(url) {
+    if (storage) {
+      return storage.toRelativeSitePath(url) || url;
+    }
     if (!url || typeof url !== 'string') return url;
     try {
-      var parsed = new URL(url, window.location.origin);
-      if (parsed.hostname === 'www.lachlans.world' || parsed.hostname === 'lachlans.world') {
+      const parsed = new URL(url, window.location.origin);
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return '#';
+      if (parsed.origin === window.location.origin || parsed.hostname === 'www.lachlans.world' || parsed.hostname === 'lachlans.world') {
         return parsed.pathname + parsed.search + parsed.hash;
       }
       return parsed.href;
@@ -61,22 +66,40 @@
     }
   }
 
+  /**
+   * Enforces an explicit http:/https: protocol allowlist using the native URL parser.
+   */
   function sanitizeResultUrl(rawUrl) {
     if (!rawUrl || typeof rawUrl !== 'string') return '#';
-    var trimmed = rawUrl.trim();
-    if (/^(javascript|data|vbscript):/i.test(trimmed)) {
+    const trimmed = rawUrl.trim();
+    if (!trimmed) return '#';
+    if (storage) {
+      return storage.toRelativeSitePath(trimmed) || '#';
+    }
+    try {
+      const parsed = new URL(trimmed, window.location.origin);
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+        return '#';
+      }
+      if (parsed.origin === window.location.origin || parsed.hostname === 'www.lachlans.world' || parsed.hostname === 'lachlans.world') {
+        return parsed.pathname + parsed.search + parsed.hash;
+      }
+      return parsed.href;
+    } catch (e) {
       return '#';
     }
-    return toRelativeAssetUrl(trimmed);
   }
 
   function loadScript(url) {
-    var resolvedUrl = toRelativeAssetUrl(url);
+    const resolvedUrl = toRelativeAssetUrl(url);
+    if (!resolvedUrl || resolvedUrl === '#') {
+      return Promise.reject(new Error('Invalid script URL'));
+    }
     return new Promise(function (resolve, reject) {
-      var scripts = document.querySelectorAll('script[src]');
-      var existing = null;
-      for (var i = 0; i < scripts.length; i++) {
-        var srcAttr = scripts[i].getAttribute('src');
+      const scripts = document.querySelectorAll('script[src]');
+      let existing = null;
+      for (let i = 0; i < scripts.length; i++) {
+        const srcAttr = scripts[i].getAttribute('src');
         if (srcAttr === resolvedUrl || srcAttr === url) {
           existing = scripts[i];
           break;
@@ -92,7 +115,7 @@
         return;
       }
 
-      var script = document.createElement('script');
+      const script = document.createElement('script');
       script.src = resolvedUrl;
       script.async = true;
       script.onload = function () {
@@ -141,20 +164,21 @@
    * Safe DOM-based highlight renderer (prevents XSS and nested <mark> tag corruption)
    */
   function appendHighlightedText(container, text, terms) {
-    var safeText = String(text || '');
+    const safeText = String(text || '');
     if (!safeText) return;
 
-    var validTerms = (terms || [])
+    const validTerms = (terms || [])
       .filter(function (t) { return typeof t === 'string' && t.length >= 2; })
-      .sort(function (a, b) { return b.length - a.length; });
+      .sort(function (a, b) { return b.length - a.length; })
+      .slice(0, 12);
 
     if (validTerms.length === 0) {
       container.appendChild(document.createTextNode(safeText));
       return;
     }
 
-    var pattern = '(' + validTerms.map(escapeRegExp).join('|') + ')';
-    var regex;
+    const pattern = '(' + validTerms.map(escapeRegExp).join('|') + ')';
+    let regex;
     try {
       regex = new RegExp(pattern, 'gi');
     } catch (e) {
@@ -162,12 +186,12 @@
       return;
     }
 
-    var parts = safeText.split(regex);
-    for (var i = 0; i < parts.length; i++) {
-      var part = parts[i];
+    const parts = safeText.split(regex);
+    for (let i = 0; i < parts.length; i++) {
+      const part = parts[i];
       if (!part) continue;
       if (i % 2 === 1) {
-        var mark = document.createElement('mark');
+        const mark = document.createElement('mark');
         mark.className = 'search-match';
         mark.textContent = part;
         container.appendChild(mark);
@@ -178,26 +202,26 @@
   }
 
   function extractRawSnippet(doc, terms) {
-    var content = doc.body || doc.description || '';
+    const content = doc.body || doc.description || '';
     if (!content) return null;
 
-    var lowerContent = content.toLowerCase();
-    var firstMatchIdx = -1;
+    const lowerContent = content.toLowerCase();
+    let firstMatchIdx = -1;
 
-    for (var i = 0; i < terms.length; i++) {
-      var t = terms[i].toLowerCase();
+    for (let i = 0; i < terms.length; i++) {
+      const t = terms[i].toLowerCase();
       if (t.length >= 2) {
-        var idx = lowerContent.indexOf(t);
+        const idx = lowerContent.indexOf(t);
         if (idx !== -1 && (firstMatchIdx === -1 || idx < firstMatchIdx)) {
           firstMatchIdx = idx;
         }
       }
     }
 
-    var snippetLength = 120;
-    var start = 0;
-    var prefix = '';
-    var suffix = '';
+    const snippetLength = 120;
+    let start = 0;
+    let prefix = '';
+    let suffix = '';
 
     if (firstMatchIdx !== -1) {
       start = Math.max(0, firstMatchIdx - 35);
@@ -207,7 +231,7 @@
       suffix = '...';
     }
 
-    var rawSnippet = content.substring(start, start + snippetLength).replace(/\s+/g, ' ').trim();
+    const rawSnippet = content.substring(start, start + snippetLength).replace(/\s+/g, ' ').trim();
     return {
       prefix: prefix,
       text: rawSnippet,
@@ -215,18 +239,14 @@
     };
   }
 
-  var isExplicitlyClosed = false;
-
   function openDropdown() {
     searchDropdown.hidden = false;
-    searchDropdown.style.display = 'flex';
     searchInput.setAttribute('aria-expanded', 'true');
     isExplicitlyClosed = false;
   }
 
   function closeDropdown() {
     searchDropdown.hidden = true;
-    searchDropdown.style.display = 'none';
     searchInput.setAttribute('aria-expanded', 'false');
     searchInput.removeAttribute('aria-activedescendant');
     activeIndex = -1;
@@ -250,24 +270,18 @@
   }
 
   function executeSearch() {
-    var rawQuery = searchInput.value || '';
-    var query = rawQuery.trim();
+    const rawQuery = searchInput.value || '';
+    const query = rawQuery.trim();
 
     if (!query) {
       closeDropdown();
       searchResultsList.replaceChildren();
       if (searchStatusBar) searchStatusBar.textContent = '';
-      if (searchClearBtn) {
-        searchClearBtn.hidden = true;
-        searchClearBtn.style.display = 'none';
-      }
+      if (searchClearBtn) searchClearBtn.hidden = true;
       return;
     }
 
-    if (searchClearBtn) {
-      searchClearBtn.hidden = false;
-      searchClearBtn.style.display = 'block';
-    }
+    if (searchClearBtn) searchClearBtn.hidden = false;
     openDropdown();
 
     if (!searchIndexInstance) {
@@ -283,8 +297,8 @@
       return;
     }
 
-    var terms = query.split(/\s+/).filter(function (t) { return t.length > 1; });
-    var results = [];
+    const terms = query.split(/\s+/).filter(function (t) { return t.length > 1; });
+    let results = [];
     try {
       results = searchIndexInstance.search(query, {
         fields: {
@@ -310,41 +324,41 @@
     activeIndex = -1;
 
     // Show up to top 8 matches
-    var maxResults = Math.min(results.length, 8);
-    for (var i = 0; i < maxResults; i++) {
-      var itemRef = results[i].ref;
-      var doc = searchIndexInstance.documentStore.getDoc(itemRef);
+    const maxResults = Math.min(results.length, 8);
+    for (let i = 0; i < maxResults; i++) {
+      const itemRef = results[i].ref;
+      const doc = searchIndexInstance.documentStore.getDoc(itemRef);
       if (!doc) continue;
 
-      var li = document.createElement('li');
+      const li = document.createElement('li');
       li.className = 'search-result-item';
       li.id = 'search-result-opt-' + i;
       li.setAttribute('role', 'option');
       li.setAttribute('aria-selected', 'false');
 
-      var link = document.createElement('a');
+      const link = document.createElement('a');
       link.className = 'search-result-link';
       link.href = sanitizeResultUrl(doc.path || doc.id || itemRef);
 
-      var titleDiv = document.createElement('div');
+      const titleDiv = document.createElement('div');
       titleDiv.className = 'search-result-row';
 
-      var titleSpan = document.createElement('span');
+      const titleSpan = document.createElement('span');
       titleSpan.className = 'search-result-title';
       appendHighlightedText(titleSpan, doc.title || 'Untitled', terms);
       titleDiv.appendChild(titleSpan);
 
-      var isBlog = (doc.path && doc.path.indexOf('/blog/') !== -1) || (doc.id && doc.id.indexOf('/blog/') !== -1);
-      var badge = document.createElement('span');
+      const isBlog = (doc.path && doc.path.indexOf('/blog/') !== -1) || (doc.id && doc.id.indexOf('/blog/') !== -1);
+      const badge = document.createElement('span');
       badge.className = 'search-result-badge';
       badge.textContent = isBlog ? '[BLOG]' : '[PAGE]';
       titleDiv.appendChild(badge);
 
       link.appendChild(titleDiv);
 
-      var snippetObj = extractRawSnippet(doc, terms);
+      const snippetObj = extractRawSnippet(doc, terms);
       if (snippetObj && snippetObj.text) {
-        var snippetDiv = document.createElement('div');
+        const snippetDiv = document.createElement('div');
         snippetDiv.className = 'search-result-snippet';
         if (snippetObj.prefix) {
           snippetDiv.appendChild(document.createTextNode(snippetObj.prefix));
@@ -390,7 +404,6 @@
       e.stopPropagation();
       searchInput.value = '';
       searchClearBtn.hidden = true;
-      searchClearBtn.style.display = 'none';
       searchResultsList.replaceChildren();
       if (searchStatusBar) searchStatusBar.textContent = '';
       closeDropdown();
@@ -414,7 +427,7 @@
 
   // Keyboard navigation & accessibility
   searchInput.addEventListener('keydown', function (e) {
-    var items = searchResultsList.querySelectorAll('.search-result-item');
+    const items = searchResultsList.querySelectorAll('.search-result-item');
     if (e.key === 'ArrowDown') {
       if (items.length > 0) {
         e.preventDefault();
@@ -432,7 +445,7 @@
     } else if (e.key === 'Enter') {
       if (activeIndex >= 0 && activeIndex < items.length) {
         e.preventDefault();
-        var link = items[activeIndex].querySelector('a');
+        const link = items[activeIndex].querySelector('a');
         if (link) link.click();
       }
     } else if (e.key === 'Escape') {
@@ -444,7 +457,7 @@
 
   // Close dropdown on outside click
   document.addEventListener('click', function (e) {
-    var searchBox = searchInput.closest('.search-box');
+    const searchBox = searchInput.closest('.search-box');
     if (searchBox && !searchBox.contains(e.target)) {
       closeDropdown();
     }

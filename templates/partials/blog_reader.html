@@ -6,13 +6,12 @@
   DESCRIPTION: Full in-window blog post reader application with article dropdown selector.
   ==============================================================
 #}
-<section class="panel desktop-window" id="blog-reader-window"
+<section class="panel desktop-window desktop-win-reader" id="blog-reader-window"
          data-app-id="blog-reader-window"
          data-app-title="Blog_Reader.exe"
          data-app-icon="🗏"
          data-default-x="120"
-         data-default-y="350"
-         style="width: 580px; max-width: calc(100vw - 20px);">
+         data-default-y="350">
   <div class="panel-header">
     <div class="panel-header-title">
       <span class="win-icon" aria-hidden="true">🗏</span> Blog_Reader.exe &bull; Bulletin Viewer
@@ -23,7 +22,7 @@
     </div>
   </div>
 
-  <div class="panel-body reader-body" style="padding: 6px;">
+  <div class="panel-body reader-body">
     <!-- Reader Toolbar -->
     <div class="reader-toolbar">
       <label for="reader-post-select" class="reader-label">ARTICLE:</label>
@@ -37,7 +36,7 @@
           <option value="">No articles published</option>
         {% endif %}
       </select>
-      <a href="{{ get_url(path='blog/') }}" target="_blank" rel="noopener" class="retro-btn" style="font-size: 9px; padding: 2px 6px; text-decoration: none;" title="Open in standard webpage archive">
+      <a href="{{ get_url(path='blog/') }}" target="_blank" rel="noopener" class="retro-btn retro-btn-sm" title="Open in standard webpage archive">
         Web Archive &#8599;
       </a>
     </div>
@@ -48,7 +47,7 @@
         {% for post in blog_section.pages %}
           <article class="reader-article {% if loop.first %}active{% endif %}" id="reader-article-{{ post.slug }}" data-slug="{{ post.slug }}">
             <header class="single-post-header">
-              <h2 class="single-post-title" style="font-size: 18px; margin: 4px 0;">{{ post.title }}</h2>
+              <h2 class="single-post-title reader-article-title">{{ post.title }}</h2>
               <div class="single-post-meta">
                 {% set updated_date = post.updated | default(value=post.date) %}
                 <span><span class="wingdings" aria-hidden="true">&#x25F7;</span> <strong>{{ config.extra.strings.post_updated_prefix | default(value="Last Updated:") }}</strong> <time datetime="{{ updated_date | date(format='%Y-%m-%d') }}">{{ updated_date | date(format="%B %d, %Y") }}</time></span>
@@ -64,14 +63,14 @@
                 {% endif %}
               </div>
             </header>
-            <hr class="dotted-hr" style="margin: 8px 0;" aria-hidden="true">
+            <hr class="dotted-hr reader-article-hr" aria-hidden="true">
             <div class="markdown-content reader-markdown">
-              {{ post.content | regex_replace(pattern="(?s)<p>\\s*\\[center\\](.*?)\\[/center\\]\\s*</p>", rep="<p class='center-text'>$1</p>") | regex_replace(pattern="(?s)\\[center\\](.*?)\\[/center\\]", rep="<span class='center-text'>$1</span>") | safe }}
+              {{ post.content | safe }}
             </div>
           </article>
         {% endfor %}
       {% else %}
-        <p style="padding: 12px; color: var(--text-muted); font-style: italic;">No bulletins published yet.</p>
+        <p class="reader-empty-msg">No bulletins published yet.</p>
       {% endif %}
     </div>
 

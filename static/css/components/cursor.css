@@ -51,8 +51,7 @@ summary,
     cursor: var(--cursor-grabbing) !important;
 }
 
-/* Window Dragging Titlebars */
-.panel-header,
+/* Window Dragging Titlebars (Desktop OS only) */
 .desktop-windows-layer .panel-header {
     cursor: var(--cursor-move) !important;
 }

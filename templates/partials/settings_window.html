@@ -7,20 +7,19 @@
   ==============================================================
 #}
 <!-- In-Desktop Settings & Display Properties Window (Settings.exe) -->
-<section class="panel desktop-window window-closed" id="settings-window"
+<section class="panel desktop-window window-closed desktop-win-settings" id="settings-window"
          data-app-id="settings-window"
          data-app-title="Settings & System"
          data-app-icon="⚙"
          data-default-x="280"
-         data-default-y="70"
-         style="width: 520px; max-width: calc(100vw - 20px);">
+         data-default-y="70">
   <div class="panel-header">
     <div class="panel-header-title">
       <span class="win-icon" aria-hidden="true">⚙</span> Settings.exe &bull; System &amp; Display Properties
     </div>
   </div>
 
-  <div class="panel-body settings-panel-body" style="padding: 6px;">
+  <div class="panel-body settings-panel-body">
     <!-- Retro Tabbed Navigation Header -->
     <div class="settings-tabs-nav" id="settings-tabs-nav" role="tablist" aria-label="Settings Categories">
       <button type="button" class="settings-tab-btn active" id="tab-btn-display" data-tab="settings-tab-display" role="tab" aria-selected="true" aria-controls="settings-tab-display">
@@ -64,25 +63,25 @@
         <legend class="settings-legend"><span aria-hidden="true">🗔</span> Custom Desktop Wallpaper</legend>
         <div class="settings-row">
           <span class="settings-label">Image Source:</span>
-          <div class="settings-btn-group" style="display: flex; gap: 4px; flex-wrap: wrap; flex: 1;">
-            <label class="retro-btn" style="cursor: pointer; padding: 2px 7px; font-size: 10px;">
+          <div class="settings-btn-group">
+            <label class="retro-btn settings-btn-compact">
               <span aria-hidden="true">🗀</span> Choose File...
-              <input type="file" id="settings-wallpaper-file" accept="image/*" style="display: none;" aria-label="Upload custom wallpaper image">
+              <input type="file" id="settings-wallpaper-file" accept="image/*" class="settings-file-input-hidden" aria-label="Upload custom wallpaper image">
             </label>
-            <button type="button" class="retro-btn" id="settings-wallpaper-url-btn" style="padding: 2px 7px; font-size: 10px;" title="Provide an image web link"><span aria-hidden="true">☍</span> Image URL</button>
-            <button type="button" class="retro-btn" id="settings-wallpaper-reset-btn" style="padding: 2px 7px; font-size: 10px;" title="Reset wallpaper to default theme pattern"><span aria-hidden="true">↺</span> Default Pattern</button>
+            <button type="button" class="retro-btn settings-btn-compact" id="settings-wallpaper-url-btn" title="Provide an image web link"><span aria-hidden="true">☍</span> Image URL</button>
+            <button type="button" class="retro-btn settings-btn-compact" id="settings-wallpaper-reset-btn" title="Reset wallpaper to default theme pattern"><span aria-hidden="true">↺</span> Default Pattern</button>
           </div>
         </div>
 
         <!-- URL Input Row (toggled) -->
-        <div class="settings-row" id="settings-wallpaper-url-row" style="display: none; margin-top: 4px;">
-          <input type="url" id="settings-wallpaper-url-input" class="retro-input" placeholder="https://example.com/wallpaper.jpg" aria-label="Custom wallpaper image URL" style="flex: 1; font-size: 10px; padding: 2px 4px;">
-          <button type="button" class="retro-btn" id="settings-wallpaper-url-apply" style="padding: 2px 6px; font-size: 10px;">Apply</button>
+        <div class="settings-row settings-url-row" id="settings-wallpaper-url-row" hidden>
+          <input type="url" id="settings-wallpaper-url-input" class="retro-input settings-url-input" placeholder="https://example.com/wallpaper.jpg" aria-label="Custom wallpaper image URL">
+          <button type="button" class="retro-btn retro-btn-sm" id="settings-wallpaper-url-apply">Apply</button>
         </div>
 
-        <div class="settings-row" style="margin-top: 6px;">
+        <div class="settings-row settings-row--mt">
           <label for="settings-wallpaper-fit" class="settings-label">Display Fit:</label>
-          <select id="settings-wallpaper-fit" class="retro-select settings-select" style="max-width: 160px;">
+          <select id="settings-wallpaper-fit" class="retro-select settings-select settings-fit-select">
             <option value="cover">Fill Screen (Cover)</option>
             <option value="contain">Fit Entire Image (Contain)</option>
             <option value="tile">Tile Pattern (Repeat)</option>
@@ -99,9 +98,9 @@
       <!-- Desktop Preferences & Motion -->
       <fieldset class="settings-fieldset">
         <legend class="settings-legend"><span aria-hidden="true">🖵</span> Workspace &amp; Windows</legend>
-        <div class="settings-row" style="margin-bottom: 6px;">
-          <label for="settings-sticker-motion-toggle" class="settings-label" style="display: flex; align-items: center; gap: 6px; cursor: pointer;">
-            <input type="checkbox" id="settings-sticker-motion-toggle" checked style="cursor: pointer;">
+        <div class="settings-row settings-row--mb">
+          <label for="settings-sticker-motion-toggle" class="settings-label settings-motion-label">
+            <input type="checkbox" id="settings-sticker-motion-toggle" class="settings-motion-checkbox" checked>
             <span>Enable animated desktop stickers (floating &amp; subtle motion)</span>
           </label>
         </div>
@@ -121,8 +120,8 @@
     <div class="settings-tab-pane" id="settings-tab-network" role="tabpanel" aria-labelledby="tab-btn-network">
       <fieldset class="settings-fieldset text-center">
         <legend class="settings-legend"><span aria-hidden="true">◎</span> User Session &amp; Visit Telemetry</legend>
-        <div class="counter-label" style="font-weight: bold; font-family: monospace; font-size: 11px; margin-bottom: 6px;">YOUR PERSONAL SITE VISITS:</div>
-        <div class="counter-box" id="settings-counter-box" role="status" aria-label="Visit count: 1" style="margin: 0 auto 6px auto;">
+        <div class="counter-label settings-counter-label">YOUR PERSONAL SITE VISITS:</div>
+        <div class="counter-box settings-counter-box" id="settings-counter-box" role="status" aria-label="Visit count: 1">
           <span class="counter-digit" aria-hidden="true">0</span>
           <span class="counter-digit" aria-hidden="true">0</span>
           <span class="counter-digit" aria-hidden="true">0</span>
@@ -131,26 +130,26 @@
           <span class="counter-digit" aria-hidden="true">0</span>
           <span class="counter-digit" aria-hidden="true">1</span>
         </div>
-        <div class="counter-subtext" id="settings-counter-subtext" style="font-size: 10px; color: var(--text-muted); font-style: italic;">Logging user session...</div>
+        <div class="counter-subtext settings-counter-subtext" id="settings-counter-subtext">Logging user session...</div>
       </fieldset>
 
-      <fieldset class="settings-fieldset" style="margin-top: 8px;">
-        <legend class="settings-legend"><span aria-hidden="true">📡</span> Connection Status &amp; Ports</legend>
-        <table class="retro-meta-table" style="width: 100%; font-size: 10px;">
+      <fieldset class="settings-fieldset settings-fieldset--mt">
+        <legend class="settings-legend"><span class="wingdings" aria-hidden="true">↔</span> Connection Status &amp; Ports</legend>
+        <table class="retro-meta-table settings-meta-table">
           <tr>
-            <td class="meta-label">Protocol:</td>
+            <th scope="row" class="meta-label">Protocol:</th>
             <td class="meta-val">HTTP/1.1 (Static Asset CDN)</td>
           </tr>
           <tr>
-            <td class="meta-label">Client Handshake:</td>
-            <td class="meta-val"><span style="color: var(--term-green); font-weight: bold;">&#9679; CONNECTED (Local Session)</span></td>
+            <th scope="row" class="meta-label">Client Handshake:</th>
+            <td class="meta-val"><span class="settings-status-connected">&#9679; CONNECTED (Local Session)</span></td>
           </tr>
           <tr>
-            <td class="meta-label">Latency:</td>
+            <th scope="row" class="meta-label">Latency:</th>
             <td class="meta-val">&lt; 10ms (Local In-Memory Cache)</td>
           </tr>
           <tr>
-            <td class="meta-label">Data Storage:</td>
+            <th scope="row" class="meta-label">Data Storage:</th>
             <td class="meta-val">HTML5 LocalStorage / Client Isolated</td>
           </tr>
         </table>
@@ -164,23 +163,23 @@
         {% include "partials/status_diagnostics.html" %}
       </fieldset>
 
-      <fieldset class="settings-fieldset" style="margin-top: 8px;">
+      <fieldset class="settings-fieldset settings-fieldset--mt">
         <legend class="settings-legend"><span aria-hidden="true">⚙</span> Kernel Specifications</legend>
-        <table class="retro-meta-table" style="width: 100%; font-size: 10px;">
+        <table class="retro-meta-table settings-meta-table">
           <tr>
-            <td class="meta-label">Operating System:</td>
+            <th scope="row" class="meta-label">Operating System:</th>
             <td class="meta-val">Lachlan's World OS [v2.0]</td>
           </tr>
           <tr>
-            <td class="meta-label">Subsystem:</td>
+            <th scope="row" class="meta-label">Subsystem:</th>
             <td class="meta-val">Alpine Linux / WASM WebAssembly Engine</td>
           </tr>
           <tr>
-            <td class="meta-label">Display Resolution:</td>
+            <th scope="row" class="meta-label">Display Resolution:</th>
             <td class="meta-val"><span id="settings-screen-res">1024x768</span></td>
           </tr>
           <tr>
-            <td class="meta-label">Window Manager:</td>
+            <th scope="row" class="meta-label">Window Manager:</th>
             <td class="meta-val">DesktopOS Retro Multi-Tasking Engine</td>
           </tr>
         </table>
@@ -188,9 +187,9 @@
     </div>
 
     <!-- Dialog Action Footer -->
-    <div class="settings-dialog-footer" style="display: flex; justify-content: flex-end; gap: 6px; margin-top: 8px; padding-top: 6px; border-top: 1px dotted var(--panel-border);">
-      <button type="button" class="retro-btn settings-ok-btn" data-window-close="settings-window" style="padding: 3px 12px; font-weight: bold;">OK</button>
-      <button type="button" class="retro-btn" data-window-close="settings-window" style="padding: 3px 12px;">Close</button>
+    <div class="settings-dialog-footer">
+      <button type="button" class="retro-btn settings-dialog-btn settings-ok-btn" data-window-close="settings-window">OK</button>
+      <button type="button" class="retro-btn settings-dialog-btn" data-window-close="settings-window">Close</button>
     </div>
   </div>
 </section>

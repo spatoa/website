@@ -18,3 +18,12 @@
   </aside>
 </div>
 {% endblock content %}
+
+{% block page_scripts %}
+<script src="{{ get_url(path='js/game-engine.js', cachebust=true) | safe }}" defer></script>
+{% include "partials/desert_golfing_scripts.html" %}
+<script src="{{ get_url(path='js/screensaver.js', cachebust=true) | safe }}" defer></script>
+{% include "partials/music_player_scripts.html" %}
+<script src="{{ get_url(path='js/visit-counter.js', cachebust=true) | safe }}" defer></script>
+<script src="{{ get_url(path='js/gimmicks.js', cachebust=true) | safe }}" defer></script>
+{% endblock page_scripts %}

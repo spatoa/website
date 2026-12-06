@@ -5,7 +5,8 @@
  * rendering a classic 7-digit rolling counter with ordinal suffixes.
  *
  * @dependencies
- * - DOM: #visit-counter-odometer, #visit-counter-text
+ * - DOM: .counter-box, .counter-subtext
+ * - window.SiteStorage (static/js/storage-utils.js)
  *
  * @exports
  * - window.VisitCounter
@@ -20,6 +21,7 @@
 
   const STORAGE_KEY = 'lachlan_user_visits';
   const SESSION_KEY = 'lachlan_session_visited';
+  const storage = window.SiteStorage;
 
   function getOrdinalSuffix(n) {
     const s = ['th', 'st', 'nd', 'rd'];
@@ -28,34 +30,34 @@
   }
 
   function getVisitCount() {
-    try {
-      const stored = parseInt(localStorage.getItem(STORAGE_KEY), 10);
-      return isNaN(stored) || stored < 1 ? 1 : stored;
-    } catch (e) {
-      return 1;
-    }
+    const raw = storage
+      ? storage.getItem(STORAGE_KEY)
+      : (function () { try { return localStorage.getItem(STORAGE_KEY); } catch (e) { return null; } })();
+    const stored = parseInt(raw, 10);
+    return isNaN(stored) || stored < 1 ? 1 : stored;
   }
 
   function updateVisitCount() {
     let count = 1;
     let isSessionCounted = false;
-    try {
-      isSessionCounted = Boolean(sessionStorage.getItem(SESSION_KEY));
-    } catch (e) {
-      isSessionCounted = false;
+    if (storage) {
+      isSessionCounted = Boolean(storage.getSession(SESSION_KEY));
+    } else {
+      try { isSessionCounted = Boolean(sessionStorage.getItem(SESSION_KEY)); } catch (e) {}
     }
 
     if (!isSessionCounted) {
-      let stored = NaN;
-      try {
-        stored = parseInt(localStorage.getItem(STORAGE_KEY), 10);
-      } catch (e) {}
+      const raw = storage ? storage.getItem(STORAGE_KEY) : (function () { try { return localStorage.getItem(STORAGE_KEY); } catch (e) { return null; } })();
+      const stored = parseInt(raw, 10);
       count = isNaN(stored) || stored < 1 ? 1 : stored + 1;
-      try {
-        localStorage.setItem(STORAGE_KEY, String(count));
-        sessionStorage.setItem(SESSION_KEY, 'true');
-      } catch (e) {
-        // Handle private browsing or storage quota issues gracefully
+      if (storage) {
+        storage.setItem(STORAGE_KEY, String(count));
+        storage.setSession(SESSION_KEY, 'true');
+      } else {
+        try {
+          localStorage.setItem(STORAGE_KEY, String(count));
+          sessionStorage.setItem(SESSION_KEY, 'true');
+        } catch (e) {}
       }
     } else {
       count = getVisitCount();
@@ -68,9 +70,7 @@
     const safeCount = (typeof count === 'number' && !isNaN(count) && count >= 1) ? Math.floor(count) : 1;
     const formatted = String(safeCount).padStart(7, '0');
 
-    // Update all counter boxes on the page (supports status panel and settings window)
-    const boxes = document.querySelectorAll('.counter-box, #counter-box');
-    boxes.forEach(function (box) {
+    document.querySelectorAll('.counter-box').forEach(function (box) {
       box.replaceChildren();
       box.setAttribute('aria-label', 'Visit count: ' + safeCount);
       for (let i = 0; i < formatted.length; i++) {
@@ -82,14 +82,12 @@
       }
     });
 
-    // Format personalized visit message
     const suffix = getOrdinalSuffix(safeCount);
     const message = safeCount === 1
       ? 'Welcome! This is your 1st visit to this portal.'
       : `Welcome back! This is your ${safeCount}${suffix} visit to this portal.`;
 
-    const subtexts = document.querySelectorAll('.counter-subtext, #counter-subtext');
-    subtexts.forEach(function (subtext) {
+    document.querySelectorAll('.counter-subtext').forEach(function (subtext) {
       subtext.textContent = message;
     });
   }
@@ -99,16 +97,20 @@
     render(count);
   }
 
-  // Expose clean helper methods for inspection or debugging
   window.VisitCounter = {
     getCount: function () {
       return getVisitCount();
     },
     resetCount: function () {
-      try {
-        localStorage.removeItem(STORAGE_KEY);
-        sessionStorage.removeItem(SESSION_KEY);
-      } catch (e) {}
+      if (storage) {
+        storage.removeItem(STORAGE_KEY);
+        storage.removeSession(SESSION_KEY);
+      } else {
+        try {
+          localStorage.removeItem(STORAGE_KEY);
+          sessionStorage.removeItem(SESSION_KEY);
+        } catch (e) {}
+      }
       init();
     },
     refresh: function () {

@@ -1,22 +1,13 @@
 <!DOCTYPE html>
-<html lang="{{ lang | default(value=config.default_language | default(value='en')) }}">
+<html lang="{{ lang | default(value=config.default_language | default(value='en')) }}" data-default-theme="{{ config.extra.default_theme | default(value='windows') }}" data-desktop-os="true">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Desktop OS - {{ config.title }}</title>
   <meta name="description" content="Interactive mid-2000s Web OS desktop experience with draggable windows, chiptune synth player, and starfield screensaver.">
 
+  {% set is_desktop_os = true %}
   {% include "partials/head_init.html" %}
-  <script>
-    (function () {
-      try {
-        var wall = localStorage.getItem('lachlan_custom_wallpaper');
-        if (wall) {
-          document.documentElement.classList.add('has-custom-wallpaper');
-        }
-      } catch (e) {}
-    })();
-  </script>
 </head>
 <body class="desktop-os-page mode-desktop">
   <!-- Accessibility Skip Link -->
@@ -77,14 +68,19 @@
   {% include "partials/taskbar.html" %}
 
   {% include "partials/site_config.html" %}
-  <script src="{{ get_url(path='js/theme-switcher.js') | safe }}" defer></script>
-  <script src="{{ get_url(path='js/game-engine.js') | safe }}" defer></script>
+  <script src="{{ get_url(path='js/storage-utils.js', cachebust=true) | safe }}" defer></script>
+  <script src="{{ get_url(path='js/theme-switcher.js', cachebust=true) | safe }}" defer></script>
+  <script src="{{ get_url(path='js/game-engine.js', cachebust=true) | safe }}" defer></script>
   {% include "partials/desert_golfing_scripts.html" %}
-  <script src="{{ get_url(path='js/screensaver.js') | safe }}" defer></script>
-  <script src="{{ get_url(path='js/music-player.js') | safe }}" defer></script>
-  <script src="{{ get_url(path='js/visit-counter.js') | safe }}" defer></script>
-  <script src="{{ get_url(path='js/stickers.js') | safe }}" defer></script>
-  <script src="{{ get_url(path='js/gimmicks.js') | safe }}" defer></script>
-  <script src="{{ get_url(path='js/window-manager.js') | safe }}" defer></script>
+  <script src="{{ get_url(path='js/screensaver.js', cachebust=true) | safe }}" defer></script>
+  {% include "partials/music_player_scripts.html" %}
+  <script src="{{ get_url(path='js/visit-counter.js', cachebust=true) | safe }}" defer></script>
+  <script src="{{ get_url(path='js/stickers.js', cachebust=true) | safe }}" defer></script>
+  <script src="{{ get_url(path='js/gimmicks.js', cachebust=true) | safe }}" defer></script>
+  <script src="{{ get_url(path='js/desktop/shell-ui.js', cachebust=true) | safe }}" defer></script>
+  <script src="{{ get_url(path='js/desktop/blog-reader.js', cachebust=true) | safe }}" defer></script>
+  <script src="{{ get_url(path='js/desktop/file-explorer.js', cachebust=true) | safe }}" defer></script>
+  <script src="{{ get_url(path='js/desktop/settings-app.js', cachebust=true) | safe }}" defer></script>
+  <script src="{{ get_url(path='js/window-manager.js', cachebust=true) | safe }}" defer></script>
 </body>
 </html>

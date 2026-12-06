@@ -8,13 +8,13 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
-    background: var(--panel-inner-bg, #fff);
-    border: 1px inset var(--bevel-dark, #808080);
+    background: var(--panel-inner-bg);
+    border: 1px inset var(--bevel-dark);
     padding: 3px 6px;
     margin-bottom: 6px;
     font-size: 11px;
     font-family: Tahoma, Verdana, sans-serif;
-    color: var(--text-primary, #000);
+    color: var(--text-primary);
 }
 
 .cartridge-info {
@@ -25,18 +25,18 @@
 
 .cartridge-slot-icon {
     font-size: 13px;
-    color: var(--accent-gold, #b45309);
+    color: var(--accent-gold);
 }
 
 .cartridge-slot-label {
     font-weight: bold;
     font-size: 10px;
     letter-spacing: 0.5px;
-    color: var(--text-muted, #555);
+    color: var(--text-muted);
 }
 
 .cartridge-title {
-    color: var(--text-primary, #000);
+    color: var(--text-primary);
     font-size: 11px;
 }
 
@@ -49,60 +49,30 @@
     gap: 4px;
 }
 
-/* Dedicated Game & Desert Golfing Viewport */
-.game-viewport-wrap,
-.golf-viewport-wrap {
-    position: relative;
-    background: #000;
-    border: 2px inset var(--bevel-dark, #808080);
-    padding: 2px;
-    overflow: hidden;
-    user-select: none;
-    -webkit-user-select: none;
-    -webkit-touch-callout: none;
-    touch-action: none; /* Prevents page scroll while aiming on touchscreens */
-    overscroll-behavior: none;
+/* Desert Golfing Standalone Window Overrides */
+.golf-window-body {
+    padding: 4px;
 }
 
-.game-viewport-wrap canvas,
-.golf-viewport-wrap canvas,
+.golf-viewport-wrap {
+    padding: 2px;
+}
+
 #wasm-canvas,
 #desert-golfing-canvas {
-    display: block;
-    width: 100%;
-    height: 240px;
-    background: #111;
-    border: 1px inset var(--bevel-dark, #808080);
-    touch-action: none; /* Prevents page scroll while aiming on touchscreens */
-    -webkit-touch-callout: none;
-    -webkit-user-select: none;
-    user-select: none;
-    -webkit-tap-highlight-color: transparent;
     cursor: crosshair;
 }
 
-/* Viewport Instructions Overlay */
-.canvas-overlay-notice {
-    font-family: "Lucida Console", Monaco, monospace;
-    font-size: 9px;
-    color: var(--term-green, #008f11);
-    background: rgba(0, 0, 0, 0.78);
-    padding: 2px 6px;
-    margin-top: 2px;
-    text-align: center;
-    letter-spacing: 0.3px;
+.golf-viewport-wrap canvas,
+#desert-golfing-canvas {
+    height: 240px;
+    background: #111;
 }
 
-/* Status Bar */
 .golf-statusbar {
-    background: var(--panel-inner-bg, #ece9d8);
-    border-top: 1px inset var(--bevel-dark, #808080);
-    padding: 2px 6px;
-    font-family: "Lucida Console", Monaco, monospace;
+    background: var(--panel-inner-bg);
     font-size: 10px;
-    display: flex;
-    justify-content: space-between;
-    color: var(--text-primary, #000);
+    color: var(--text-primary);
     margin-top: 4px;
 }
 
@@ -111,21 +81,6 @@
     justify-content: center;
     gap: 8px;
     margin-top: 6px;
-}
-
-/* High-contrast theme overrides for dark modes */
-[data-theme="midnight"] .cartridge-slot-bar,
-[data-theme="cyber-y2k"] .cartridge-slot-bar,
-[data-theme="scene-punk"] .cartridge-slot-bar {
-    background: #0d1117;
-    border-color: var(--panel-border, #30363d);
-}
-
-[data-theme="midnight"] .golf-statusbar,
-[data-theme="cyber-y2k"] .golf-statusbar,
-[data-theme="scene-punk"] .golf-statusbar {
-    background: #0d1117;
-    border-color: var(--panel-border, #30363d);
 }
 
 /* Mobile responsive layout */

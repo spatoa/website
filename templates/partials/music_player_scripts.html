@@ -1,0 +1,9 @@
+{#
+  ==============================================================
+  PARTIAL: templates/partials/music_player_scripts.html
+  DESCRIPTION: Modular script loader for the Winamp-style 12-note chiptune step sequencer.
+  ==============================================================
+#}
+<script src="{{ get_url(path='js/sequencer/blueprint.js', cachebust=true) | safe }}" defer></script>
+<script src="{{ get_url(path='js/sequencer/audio-synth.js', cachebust=true) | safe }}" defer></script>
+<script src="{{ get_url(path='js/music-player.js', cachebust=true) | safe }}" defer></script>

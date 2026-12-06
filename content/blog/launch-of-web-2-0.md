@@ -8,7 +8,7 @@ description = "Announcing the second iteration of my personal website: embracing
 tags = ["meta", "web", "retro", "zola"]
 +++
 
-[center]Welcome to **Web 2.0**. The second iteration of my personal contribution to the Internet![/center]
+{% <center> %}Welcome to **Web 2.0**. The second iteration of my personal contribution to the Internet!{% </center> %}
 
 ### Why "Web 2.0"?
 

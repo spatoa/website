@@ -15,14 +15,14 @@
         {% if config.extra.ticker_items %}
           {% for item in config.extra.ticker_items %}<span>{{ item }} &diams;&diams; </span>{% endfor %}
         {% else %}
-          <span>{{ config.extra.strings.ticker_text | default(value="WELCOME TO MY CORNER OF THE WEB") }} &diams;&diams; </span>
+          <span>WELCOME TO MY CORNER OF THE WEB &diams;&diams; </span>
         {% endif %}
       </div>
       <div class="led-ticker-content" aria-hidden="true">
         {% if config.extra.ticker_items %}
           {% for item in config.extra.ticker_items %}<span>{{ item }} &diams;&diams; </span>{% endfor %}
         {% else %}
-          <span>{{ config.extra.strings.ticker_text | default(value="WELCOME TO MY CORNER OF THE WEB") }} &diams;&diams; </span>
+          <span>WELCOME TO MY CORNER OF THE WEB &diams;&diams; </span>
         {% endif %}
       </div>
     </div>
