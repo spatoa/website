@@ -32,6 +32,9 @@ WEBHOOK_PATH="${WEBHOOK_PATH:-/hooks}"
 HOOK_ID="${HOOK_ID:-deploy-site}"
 WEBHOOK_SECRET="${WEBHOOK_SECRET:-}"
 SSH_PORT="${SSH_PORT:-}"
+EXTRA_TCP_PORTS="${EXTRA_TCP_PORTS:-}"
+EXTRA_UDP_PORTS="${EXTRA_UDP_PORTS:-}"
+ACME_EMAIL="${ACME_EMAIL:-}"
 UPGRADE_SCHEDULE="${UPGRADE_SCHEDULE:-0 4 * * *}"
 AUTO_REBOOT="${AUTO_REBOOT:-true}"
 ASSUME_YES="${ASSUME_YES:-false}"
@@ -40,6 +43,7 @@ DRY_RUN="${DRY_RUN:-false}"
 CONFIG_DIR="/etc/lachlan-site"
 LOG_DIR="/var/log/lachlan-site"
 DEPLOY_BIN="/usr/local/bin/lachlan-site-deploy"
+ROLLBACK_BIN="/usr/local/bin/lachlan-site-rollback"
 UPGRADE_BIN="/usr/local/sbin/alpine-unattended-upgrade"
 WEBHOOK_DIR="/etc/webhook"
 WEBHOOK_HOOKS_FILE="/etc/webhook/hooks.json"
@@ -47,7 +51,11 @@ WEBHOOK_SERVICE="/etc/init.d/lachlan-webhook"
 CADDYFILE="/etc/caddy/Caddyfile"
 CADDY_SITES_DIR="/etc/caddy/sites.d"
 NFTABLES_CONF="/etc/nftables.nft"
+SYSCTL_CONF="/etc/sysctl.d/99-hardening.conf"
+SSHD_HARDENING_CONF="/etc/ssh/sshd_config.d/99-hardening.conf"
+LOGROTATE_CONF="/etc/logrotate.d/lachlan-site"
 LOCK_FILE="/var/lock/lachlan-site-deploy.lock"
+ACTIVE_SSH_PORT=""
 
 # ------------------------------------------------------------------------------
 # Logging & Helpers
@@ -74,6 +82,18 @@ run_cmd() {
 }
 
 detect_ssh_port() {
+  if [ -n "${SSH_CONNECTION:-}" ]; then
+    _conn_port="$(printf '%s\n' "$SSH_CONNECTION" | awk '{print $4}')"
+    case "$_conn_port" in
+      ''|*[!0-9]*) ;;
+      *)
+        if [ "$_conn_port" -ge 1 ] && [ "$_conn_port" -le 65535 ]; then
+          ACTIVE_SSH_PORT="$_conn_port"
+        fi
+        ;;
+    esac
+  fi
+
   if [ -n "$SSH_PORT" ]; then
     return
   fi
@@ -84,7 +104,36 @@ detect_ssh_port() {
       return
     fi
   fi
+  if [ -n "$ACTIVE_SSH_PORT" ]; then
+    SSH_PORT="$ACTIVE_SSH_PORT"
+    return
+  fi
   SSH_PORT="22"
+}
+
+validate_port_csv() {
+  _csv="$1"
+  _flag_name="$2"
+  [ -z "$_csv" ] && return 0
+
+  _cleaned="$(printf '%s' "$_csv" | tr -d '[:space:]')"
+  _old_ifs="$IFS"
+  IFS=','
+  set -- $_cleaned
+  IFS="$_old_ifs"
+
+  for _p in "$@"; do
+    case "$_p" in
+      ''|*[!0-9]*) die "$_flag_name contains non-numeric port: '$_p'" ;;
+    esac
+    if [ "$_p" -lt 1 ] || [ "$_p" -gt 65535 ]; then
+      die "$_flag_name port out of range (1-65535): $_p"
+    fi
+  done
+}
+
+dedupe_ports() {
+  printf '%s' "$*" | tr ' ,' '\n' | awk 'NF && !seen[$0]++ { out = (out ? out ", " $0 : $0) } END { print out }'
 }
 
 is_ssh_repo() {
@@ -138,6 +187,9 @@ Options:
   --hook-id <id>             Webhook hook ID (default: deploy-site -> /hooks/deploy-site)
   --webhook-secret <secret>  Shared HMAC-SHA256 secret (auto-generated if omitted)
   --ssh-port <port>          SSH port allowed by nftables (default: auto-detected or 22)
+  --extra-tcp-ports <csv>    Additional TCP ports to open in nftables (e.g. 2222,8443)
+  --extra-udp-ports <csv>    Additional UDP ports to open in nftables (e.g. 51820)
+  --acme-email <email>       Optional ACME TLS registration/alert email for Caddy
   --upgrade-schedule <cron>  Cron schedule for apk upgrades (default: "0 4 * * *")
   --auto-reboot <true|false> Reboot automatically on kernel upgrades (default: true)
   --dry-run                  Print planned actions without modifying the host
@@ -145,7 +197,8 @@ Options:
 
 Environment overrides:
   DOMAIN, REPO_URL, BRANCH, WEB_ROOT, SITE_USER, WEBHOOK_PORT, WEBHOOK_PATH,
-  HOOK_ID, WEBHOOK_SECRET, SSH_PORT, UPGRADE_SCHEDULE, AUTO_REBOOT, ASSUME_YES, DRY_RUN
+  HOOK_ID, WEBHOOK_SECRET, SSH_PORT, EXTRA_TCP_PORTS, EXTRA_UDP_PORTS,
+  ACME_EMAIL, UPGRADE_SCHEDULE, AUTO_REBOOT, ASSUME_YES, DRY_RUN
 EOF
 }
 
@@ -208,6 +261,21 @@ while [ "$#" -gt 0 ]; do
       SSH_PORT="$2"
       shift 2
       ;;
+    --extra-tcp-ports)
+      [ "$#" -ge 2 ] || die "--extra-tcp-ports requires a value"
+      EXTRA_TCP_PORTS="$2"
+      shift 2
+      ;;
+    --extra-udp-ports)
+      [ "$#" -ge 2 ] || die "--extra-udp-ports requires a value"
+      EXTRA_UDP_PORTS="$2"
+      shift 2
+      ;;
+    --acme-email)
+      [ "$#" -ge 2 ] || die "--acme-email requires a value"
+      ACME_EMAIL="$2"
+      shift 2
+      ;;
     --upgrade-schedule)
       [ "$#" -ge 2 ] || die "--upgrade-schedule requires a value"
       UPGRADE_SCHEDULE="$2"
@@ -256,6 +324,9 @@ interactive_configure() {
   prompt_value WEBHOOK_PATH "Webhook URL prefix path" "$WEBHOOK_PATH" "true"
   prompt_value HOOK_ID "Webhook hook ID" "$HOOK_ID" "true"
   prompt_value SSH_PORT "SSH port allowed in nftables" "$SSH_PORT" "true"
+  prompt_value EXTRA_TCP_PORTS "Extra TCP ports for nftables (comma-separated, optional)" "$EXTRA_TCP_PORTS" "false"
+  prompt_value EXTRA_UDP_PORTS "Extra UDP ports for nftables (comma-separated, optional)" "$EXTRA_UDP_PORTS" "false"
+  prompt_value ACME_EMAIL "ACME TLS contact email for Caddy (optional)" "$ACME_EMAIL" "false"
   prompt_value UPGRADE_SCHEDULE "Unattended apk upgrade cron schedule" "$UPGRADE_SCHEDULE" "true"
   prompt_value AUTO_REBOOT "Reboot automatically on kernel updates (true/false)" "$AUTO_REBOOT" "true"
 
@@ -265,8 +336,12 @@ interactive_configure() {
   printf '  Web Root:         %s\n' "$WEB_ROOT"
   printf '  Build User:       %s\n' "$SITE_USER"
   printf '  Webhook Endpoint: https://%s%s/%s (local 127.0.0.1:%s)\n' "$DOMAIN" "${WEBHOOK_PATH%/}" "$HOOK_ID" "$WEBHOOK_PORT"
-  printf '  Caddy Drop-in:    %s/%s.caddy\n' "$CADDY_SITES_DIR" "$DOMAIN"
-  printf '  Firewall (nft):   Allow TCP %s, 80, 443 + ICMP/ICMPv6 (IPv4/IPv6)\n' "$SSH_PORT"
+  printf '  Caddy Drop-in:    %s/%s.caddy (ACME email: %s)\n' "$CADDY_SITES_DIR" "$DOMAIN" "${ACME_EMAIL:-none}"
+  printf '  Firewall (nft):   TCP %s, 80, 443%s%s + ICMP/ICMPv6 (IPv4/IPv6)\n' \
+    "$SSH_PORT" \
+    "${EXTRA_TCP_PORTS:+, $EXTRA_TCP_PORTS}" \
+    "${EXTRA_UDP_PORTS:+; UDP $EXTRA_UDP_PORTS}"
+  printf '  Hardening/Ops:    chrony + logrotate + sysctl + key-only SSH (if keys exist)\n'
   printf '  Upgrades (cron):  %s (auto-reboot: %s)\n' "$UPGRADE_SCHEDULE" "$AUTO_REBOOT"
   printf '  Dry Run:          %s\n\n' "$DRY_RUN"
 
@@ -326,6 +401,16 @@ validate_inputs() {
     true|false) ;;
     *) die "--auto-reboot must be 'true' or 'false' (got: $AUTO_REBOOT)" ;;
   esac
+
+  validate_port_csv "$EXTRA_TCP_PORTS" "--extra-tcp-ports"
+  validate_port_csv "$EXTRA_UDP_PORTS" "--extra-udp-ports"
+
+  if [ -n "$ACME_EMAIL" ]; then
+    case "$ACME_EMAIL" in
+      *@*.*) ;;
+      *) die "Invalid --acme-email format: $ACME_EMAIL" ;;
+    esac
+  fi
 }
 
 # ------------------------------------------------------------------------------
@@ -396,7 +481,7 @@ preflight_checks() {
 # ------------------------------------------------------------------------------
 install_dependencies() {
   log_info "Installing native Alpine apk packages..."
-  PKGS="git zola caddy webhook nftables ca-certificates curl openssl util-linux-misc openrc"
+  PKGS="git zola caddy webhook nftables logrotate chrony ca-certificates curl openssl util-linux-misc openrc"
   if is_ssh_repo; then
     PKGS="$PKGS openssh-client"
   fi
@@ -410,6 +495,8 @@ install_dependencies() {
     command -v caddy >/dev/null 2>&1 || die "caddy binary not found after apk add"
     command -v webhook >/dev/null 2>&1 || die "webhook binary not found after apk add"
     command -v nft >/dev/null 2>&1 || die "nft binary not found after apk add"
+    command -v logrotate >/dev/null 2>&1 || die "logrotate binary not found after apk add"
+    command -v chronyd >/dev/null 2>&1 || die "chronyd binary not found after apk add"
     command -v flock >/dev/null 2>&1 || die "flock binary not found after apk add"
   fi
 }
@@ -737,10 +824,16 @@ configure_caddy() {
       ;;
   esac
 
+  TLS_LINE=""
+  if [ -n "$ACME_EMAIL" ]; then
+    TLS_LINE="  tls $ACME_EMAIL
+"
+  fi
+
   cat > "$SITE_CADDY" <<EOF
 # Hardened Caddy site drop-in for $DOMAIN (generated by deploy-alpine.sh)
 ${APEX_BLOCK}$DOMAIN {
-  root * $WEB_ROOT/current
+${TLS_LINE}  root * $WEB_ROOT/current
   encode zstd gzip
 
   log {
@@ -839,10 +932,184 @@ EOF
 }
 
 # ------------------------------------------------------------------------------
+# Install Rollback Helper (/usr/local/bin/lachlan-site-rollback)
+# ------------------------------------------------------------------------------
+install_rollback_helper() {
+  log_info "Installing atomic rollback helper at $ROLLBACK_BIN..."
+  if [ "$DRY_RUN" = "true" ]; then
+    printf '[dry-run] write %s\n' "$ROLLBACK_BIN"
+    return
+  fi
+
+  cat > "$ROLLBACK_BIN" <<EOF
+#!/bin/sh
+set -eu
+
+CONFIG_ENV="$CONFIG_DIR/deploy.env"
+[ -f "\$CONFIG_ENV" ] || { echo "Missing \$CONFIG_ENV" >&2; exit 1; }
+# shellcheck disable=SC1090
+. "\$CONFIG_ENV"
+
+LOCK_FILE="$LOCK_FILE"
+RELEASES_DIR="\$WEB_ROOT/releases"
+CURRENT_LINK="\$WEB_ROOT/current"
+
+if [ "\${1:-}" = "--list" ] || [ "\${1:-}" = "-l" ]; then
+  ACTIVE="\$(readlink "\$CURRENT_LINK" 2>/dev/null || true)"
+  echo "Available releases in \$RELEASES_DIR:"
+  for dir in \$(ls -1dt "\$RELEASES_DIR"/* 2>/dev/null || true); do
+    if [ "\$dir" = "\$ACTIVE" ]; then
+      printf '  * %s (active)\n' "\$(basename "\$dir")"
+    else
+      printf '    %s\n' "\$(basename "\$dir")"
+    fi
+  done
+  exit 0
+fi
+
+exec 9>"\$LOCK_FILE"
+flock -x 9
+
+if [ "\$(id -un)" != "\$SITE_USER" ] && [ "\$(id -u)" -eq 0 ]; then
+  exec su -s /bin/sh "\$SITE_USER" -c "exec '$ROLLBACK_BIN' \${1:-}"
+fi
+
+ACTIVE="\$(readlink "\$CURRENT_LINK" 2>/dev/null || true)"
+TARGET=""
+if [ -n "\${1:-}" ]; then
+  if [ -d "\$RELEASES_DIR/\$1" ]; then
+    TARGET="\$RELEASES_DIR/\$1"
+  elif [ -d "\$1" ]; then
+    TARGET="\$1"
+  else
+    echo "Release not found: \$1" >&2
+    exit 1
+  fi
+else
+  for dir in \$(ls -1dt "\$RELEASES_DIR"/* 2>/dev/null || true); do
+    if [ "\$dir" != "\$ACTIVE" ]; then
+      TARGET="\$dir"
+      break
+    fi
+  done
+fi
+
+[ -n "\$TARGET" ] && [ -f "\$TARGET/index.html" ] || {
+  echo "No valid rollback release found in \$RELEASES_DIR" >&2
+  exit 1
+}
+
+TMP_LINK="\$WEB_ROOT/.current.tmp.\$\$"
+ln -sfn "\$TARGET" "\$TMP_LINK"
+mv -Tf "\$TMP_LINK" "\$CURRENT_LINK"
+echo "[rollback] Switched \$CURRENT_LINK -> \$TARGET"
+EOF
+  chmod 0755 "$ROLLBACK_BIN"
+}
+
+# ------------------------------------------------------------------------------
+# Configure Time Sync (chrony) & Log Rotation (logrotate)
+# ------------------------------------------------------------------------------
+configure_time_and_logs() {
+  log_info "Configuring chrony NTP sync and logrotate ($LOGROTATE_CONF)..."
+  if [ "$DRY_RUN" = "true" ]; then
+    printf '[dry-run] enable chronyd and write %s\n' "$LOGROTATE_CONF"
+    return
+  fi
+
+  rc-update add chronyd default
+  rc-service chronyd start || rc-service chronyd restart || true
+
+  mkdir -p /etc/logrotate.d
+  cat > "$LOGROTATE_CONF" <<EOF
+$LOG_DIR/*.log /var/log/unattended-upgrades.log {
+  weekly
+  rotate 8
+  compress
+  delaycompress
+  missingok
+  notifempty
+  copytruncate
+}
+EOF
+  chmod 0644 "$LOGROTATE_CONF"
+}
+
+# ------------------------------------------------------------------------------
+# Configure Baseline OS Hardening (sysctl & lockout-safe key-only SSH)
+# ------------------------------------------------------------------------------
+configure_os_hardening() {
+  log_info "Applying kernel/network sysctl hardening ($SYSCTL_CONF)..."
+  if [ "$DRY_RUN" = "true" ]; then
+    printf '[dry-run] write %s and apply key-only SSH in %s if authorized_keys exist\n' "$SYSCTL_CONF" "$SSHD_HARDENING_CONF"
+    return
+  fi
+
+  mkdir -p /etc/sysctl.d
+  cat > "$SYSCTL_CONF" <<'EOF'
+# Baseline network & kernel hardening (deployed by deploy-alpine.sh)
+net.ipv4.tcp_syncookies = 1
+net.ipv4.conf.all.rp_filter = 1
+net.ipv4.conf.default.rp_filter = 1
+net.ipv4.conf.all.accept_redirects = 0
+net.ipv4.conf.default.accept_redirects = 0
+net.ipv6.conf.all.accept_redirects = 0
+net.ipv6.conf.default.accept_redirects = 0
+net.ipv4.conf.all.send_redirects = 0
+net.ipv4.conf.default.send_redirects = 0
+net.ipv4.conf.all.accept_source_route = 0
+net.ipv6.conf.all.accept_source_route = 0
+kernel.kptr_restrict = 1
+kernel.dmesg_restrict = 1
+fs.protected_hardlinks = 1
+fs.protected_symlinks = 1
+EOF
+  chmod 0644 "$SYSCTL_CONF"
+  sysctl -p "$SYSCTL_CONF" >/dev/null
+
+  # Lockout-safe SSH hardening: only disable password auth if a valid SSH public key exists
+  HAS_SSH_KEYS="false"
+  for _auth_file in /root/.ssh/authorized_keys ${SUDO_USER:+/home/$SUDO_USER/.ssh/authorized_keys}; do
+    if [ -s "$_auth_file" ] && grep -Eq '^(ssh-ed25519|ssh-rsa|ecdsa-sha2-|sk-)' "$_auth_file"; then
+      HAS_SSH_KEYS="true"
+      break
+    fi
+  done
+
+  if [ "$HAS_SSH_KEYS" = "true" ] && [ -f /etc/ssh/sshd_config ]; then
+    log_info "Authorized SSH keys detected; enforcing key-only SSH authentication ($SSHD_HARDENING_CONF)..."
+    mkdir -p /etc/ssh/sshd_config.d
+    cat > "$SSHD_HARDENING_CONF" <<'EOF'
+# Lockout-safe key-only SSH hardening (deployed by deploy-alpine.sh)
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PermitRootLogin prohibit-password
+MaxAuthTries 4
+X11Forwarding no
+EOF
+    chmod 0644 "$SSHD_HARDENING_CONF"
+
+    if ! grep -Eq '^[[:space:]]*Include[[:space:]]+/etc/ssh/sshd_config\.d/\*\.conf' /etc/ssh/sshd_config; then
+      cp /etc/ssh/sshd_config "/etc/ssh/sshd_config.bak.$(date -u +%Y%m%dT%H%M%SZ)"
+      printf '\nInclude /etc/ssh/sshd_config.d/*.conf\n' >> /etc/ssh/sshd_config
+    fi
+
+    if command -v sshd >/dev/null 2>&1; then
+      sshd -t
+      rc-service sshd reload || rc-service sshd restart || true
+    fi
+  else
+    log_warn "No non-empty SSH authorized_keys detected; skipping key-only SSH hardening to prevent lockout."
+  fi
+}
+
+# ------------------------------------------------------------------------------
 # Configure Dual-Stack nftables Firewall (/etc/nftables.nft)
 # ------------------------------------------------------------------------------
 configure_nftables() {
-  log_info "Configuring nftables firewall at $NFTABLES_CONF (TCP $SSH_PORT, 80, 443 + ICMP/ICMPv6)..."
+  TCP_PORTS="$(dedupe_ports "$SSH_PORT" "$ACTIVE_SSH_PORT" 80 443 "$EXTRA_TCP_PORTS")"
+  UDP_PORTS="$(dedupe_ports "$EXTRA_UDP_PORTS")"
+  log_info "Configuring nftables firewall at $NFTABLES_CONF (TCP: $TCP_PORTS${UDP_PORTS:+; UDP: $UDP_PORTS} + ICMP/ICMPv6)..."
   if [ "$DRY_RUN" = "true" ]; then
     printf '[dry-run] write %s, validate with nft -c, enable nftables OpenRC service\n' "$NFTABLES_CONF"
     return
@@ -852,9 +1119,10 @@ configure_nftables() {
     cp "$NFTABLES_CONF" "${NFTABLES_CONF}.bak.$(date -u +%Y%m%dT%H%M%SZ)"
   fi
 
-  TCP_PORTS="80, 443"
-  if [ "$SSH_PORT" != "80" ] && [ "$SSH_PORT" != "443" ]; then
-    TCP_PORTS="$SSH_PORT, 80, 443"
+  UDP_RULE=""
+  if [ -n "$UDP_PORTS" ]; then
+    UDP_RULE="
+    udp dport { $UDP_PORTS } ct state new accept"
   fi
 
   cat > "$NFTABLES_CONF" <<EOF
@@ -874,7 +1142,7 @@ table inet filter {
     ip protocol icmp accept
     meta l4proto ipv6-icmp accept
 
-    tcp dport { $TCP_PORTS } ct state new accept
+    tcp dport { $TCP_PORTS } ct state new accept${UDP_RULE}
   }
 
   chain forward {
@@ -987,10 +1255,13 @@ run_initial_deploy() {
   nc -z 127.0.0.1 "$WEBHOOK_PORT" >/dev/null 2>&1 || die "webhook listener is not accepting connections on 127.0.0.1:$WEBHOOK_PORT"
   rc-service caddy status >/dev/null 2>&1 || die "caddy service is not running"
   rc-service nftables status >/dev/null 2>&1 || die "nftables service is not running"
+  rc-service chronyd status >/dev/null 2>&1 || die "chronyd service is not running"
   rc-service crond status >/dev/null 2>&1 || die "crond service is not running"
 }
 
 print_summary() {
+  SUMMARY_TCP="$(dedupe_ports "$SSH_PORT" "$ACTIVE_SSH_PORT" 80 443 "$EXTRA_TCP_PORTS")"
+  SUMMARY_UDP="$(dedupe_ports "$EXTRA_UDP_PORTS")"
   cat <<EOF
 
 ==============================================================================
@@ -1003,16 +1274,14 @@ print_summary() {
   Webhook Endpoint: https://$DOMAIN$WEBHOOK_PATH/$HOOK_ID
   Webhook Config:   $WEBHOOK_HOOKS_FILE (HMAC headers: X-Hub-Signature-256, X-Gitea-Signature)
   Webhook Secret:   $CONFIG_DIR/webhook.secret
-  Firewall:         $NFTABLES_CONF (TCP $SSH_PORT, 80, 443 + ICMP/ICMPv6)
+  Firewall:         $NFTABLES_CONF (TCP: $SUMMARY_TCP${SUMMARY_UDP:+; UDP: $SUMMARY_UDP} + ICMP/ICMPv6)
+  OS Hardening:     $SYSCTL_CONF, chronyd, $LOGROTATE_CONF
   Deploy Script:    $DEPLOY_BIN
+  Rollback Script:  $ROLLBACK_BIN (--list | [release-name])
   Deploy Logs:      $LOG_DIR/deploy.log
   Webhook Logs:     $LOG_DIR/webhook.log
   Upgrade Logs:     /var/log/unattended-upgrades.log
   Upgrade Schedule: $UPGRADE_SCHEDULE (auto-reboot: $AUTO_REBOOT)
-
-  Rollback to a previous release:
-    ls -1dt $WEB_ROOT/releases/*
-    ln -sfn $WEB_ROOT/releases/<timestamp-sha> $WEB_ROOT/current
 ==============================================================================
 EOF
 }
@@ -1027,8 +1296,11 @@ install_dependencies
 setup_user_and_dirs
 setup_ssh_deploy_key
 install_deploy_helper
+install_rollback_helper
 install_webhook_service
 configure_caddy
+configure_time_and_logs
+configure_os_hardening
 configure_nftables
 configure_unattended_upgrades
 run_initial_deploy

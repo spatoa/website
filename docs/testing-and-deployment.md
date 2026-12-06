@@ -62,7 +62,10 @@ sh scripts/deploy-alpine.sh -y \
 | `--webhook-path <path>` | `WEBHOOK_PATH` | `/hooks` | HTTPS path prefix proxied by Caddy (`<WEBHOOK_PATH>/<HOOK_ID>`). |
 | `--hook-id <id>` | `HOOK_ID` | `deploy-site` | Hook identifier in `/etc/webhook/hooks.json`. |
 | `--webhook-secret <str>` | `WEBHOOK_SECRET` | *(auto-generated)* | Shared HMAC-SHA256 secret stored at `/etc/lachlan-site/webhook.secret` (`0600`). |
-| `--ssh-port <port>` | `SSH_PORT` | *(auto-detected or `22`)* | SSH port permitted in `/etc/nftables.nft`. |
+| `--ssh-port <port>` | `SSH_PORT` | *(auto-detected or `22`)* | SSH port permitted in `/etc/nftables.nft` (active `$SSH_CONNECTION` port is also preserved). |
+| `--extra-tcp-ports <csv>` | `EXTRA_TCP_PORTS` | *(empty)* | Extra TCP ports to allow in `nftables` (e.g. `2222,8443`). |
+| `--extra-udp-ports <csv>` | `EXTRA_UDP_PORTS` | *(empty)* | Extra UDP ports to allow in `nftables` (e.g. `51820`). |
+| `--acme-email <email>` | `ACME_EMAIL` | *(empty)* | Optional ACME TLS registration/alert email for Caddy (`tls <email>`). |
 | `--upgrade-schedule <cron>` | `UPGRADE_SCHEDULE` | `0 4 * * *` | Cron expression for unattended `apk` upgrades. |
 | `--auto-reboot <true\|false>` | `AUTO_REBOOT` | `true` | Automatically reboot if a kernel upgrade requires it. |
 | `--dry-run` | `DRY_RUN` | `false` | Print actions without modifying the host. |
@@ -70,17 +73,24 @@ sh scripts/deploy-alpine.sh -y \
 ### Host Artifacts & Services Created
 
 1. **Preflight Checks**: Verifies root UID, `/etc/alpine-release`, architecture, >=256MB free disk space, network reachability, and ensures the Alpine `community` repository is enabled in `/etc/apk/repositories`.
-2. **Native Packages**: Installs `git`, `zola`, `caddy`, `webhook`, `nftables`, `ca-certificates`, `curl`, `openssl`, `util-linux-misc` (`flock`), and `openrc` (plus `openssh-client` when using an SSH repo URL).
+2. **Native Packages**: Installs `git`, `zola`, `caddy`, `webhook`, `nftables`, `logrotate`, `chrony`, `ca-certificates`, `curl`, `openssl`, `util-linux-misc` (`flock`), and `openrc` (plus `openssh-client` when using an SSH repo URL).
 3. **Optional SSH Deploy Key**: For `git@` / `ssh://` URLs, generates `$WEB_ROOT/.ssh/id_ed25519`, populates `known_hosts` via `ssh-keyscan`, and (in interactive mode) pauses to let you add the public key to your Git host before cloning.
-4. **Atomic Deploy Helper (`/usr/local/bin/lachlan-site-deploy`)**: Serialized via `flock` on `/var/lock/lachlan-site-deploy.lock`, fetches Git as `sitebuild`, runs `zola check` + `zola build`, atomically swaps `/srv/website/current`, and retains the latest 3 releases.
+4. **Atomic Deploy & Rollback Helpers**:
+   - `/usr/local/bin/lachlan-site-deploy`: Serialized via `flock` on `/var/lock/lachlan-site-deploy.lock`, fetches Git as `sitebuild`, runs `zola check` + `zola build`, atomically swaps `/srv/website/current`, and retains the latest 3 releases.
+   - `/usr/local/bin/lachlan-site-rollback`: Supports `--list` to view releases or `[release-name]` (defaults to previous release) for `flock`-serialized atomic rollback.
 5. **Native `webhook` Service (`/etc/webhook/hooks.json` + `/etc/init.d/lachlan-webhook`)**: Uses Alpine's `webhook` (`adnanh/webhook`) package bound to `127.0.0.1:<port>` with `-template` so the secret is read from `/etc/lachlan-site/webhook.secret` via `WEBHOOK_SECRET` at service start (no secrets stored in `hooks.json`). Validates `X-Hub-Signature-256` or `X-Gitea-Signature` HMAC-SHA256 and filters `refs/heads/<branch>`. Managed by OpenRC `supervise-daemon` in `default` runlevel.
 6. **Modular Hardened Caddy Drop-in (`/etc/caddy/sites.d/<domain>.caddy`)**:
    - Ensures `/etc/caddy/Caddyfile` contains `import /etc/caddy/sites.d/*.caddy` without overwriting sibling site configs (`ctf`, `git`, etc.).
-   - Automatic HTTPS with optional apex redirect (`lachlans.world` -> `www.lachlans.world` when `--domain` starts with `www.`).
+   - Automatic HTTPS with optional `tls <ACME_EMAIL>` and optional apex redirect (`lachlans.world` -> `www.lachlans.world` when `--domain` starts with `www.`).
    - Security headers: HSTS (`max-age=31536000; includeSubDomains; preload`), `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`, `Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Resource-Policy: same-origin`, stripped `Server` / `X-Powered-By`, and strict CSP (`script-src 'self' 'wasm-unsafe-eval'` without `'unsafe-inline'`, `style-src 'self' 'unsafe-inline'`, `img-src 'self' data: https:`, `object-src 'none'`, `frame-ancestors 'none'`).
    - Cache policy (`no-cache` for HTML/CSS/JS; `public, max-age=86400` for media/icons/fonts), dotfile blocking (`/.*`, `*/.*` -> `404`), HTTP method allowlisting (`POST` only with 2MB cap on `<WEBHOOK_PATH>/*`; `GET`/`HEAD` only on static files), `/404.html` error rewrite, and rotating JSON access logs (`/var/log/caddy/access.log`). Enabled in `default` runlevel.
-7. **Dual-Stack `nftables` Firewall (`/etc/nftables.nft`)**: `table inet filter` dropping unsolicited input/forward traffic while allowing loopback, established/related connections, ICMP/ICMPv6, and TCP `<SSH_PORT>`, `80`, `443`. Enabled in `default` runlevel.
-8. **Service-Aware Unattended Upgrades (`/usr/local/sbin/alpine-unattended-upgrade` + `/etc/crontabs/root`)**: Runs `apk update && apk upgrade --available --no-cache`, reloads/restarts `caddy` or `lachlan-webhook` if those packages upgraded, logs to `/var/log/unattended-upgrades.log`, and triggers `reboot` when `/lib/modules/$(uname -r)` is missing or `/var/run/reboot-required` exists (if `AUTO_REBOOT=true`).
+7. **Time Sync, Log Rotation & OS Hardening**:
+   - Enables `chronyd` in OpenRC `default` runlevel for accurate ACME/TLS clocks.
+   - Configures `/etc/logrotate.d/lachlan-site` (`weekly`, `rotate 8`, `compress`) for `/var/log/lachlan-site/*.log` and `/var/log/unattended-upgrades.log`.
+   - Applies `/etc/sysctl.d/99-hardening.conf` (SYN cookies, `rp_filter`, redirect/source-route disabling, `kptr_restrict`, `dmesg_restrict`, protected hardlinks/symlinks).
+   - Applies lockout-safe key-only SSH hardening (`/etc/ssh/sshd_config.d/99-hardening.conf`) **only** when a non-empty `authorized_keys` file with a valid key is found.
+8. **Dual-Stack `nftables` Firewall (`/etc/nftables.nft`)**: `table inet filter` dropping unsolicited input/forward traffic while allowing loopback, established/related connections, ICMP/ICMPv6, TCP `<SSH_PORT>` (plus active `$SSH_CONNECTION` port if different), `80`, `443`, and any `--extra-tcp-ports` / `--extra-udp-ports`. Enabled in `default` runlevel.
+9. **Service-Aware Unattended Upgrades (`/usr/local/sbin/alpine-unattended-upgrade` + `/etc/crontabs/root`)**: Runs `apk update && apk upgrade --available --no-cache`, reloads/restarts `caddy` or `lachlan-webhook` if those packages upgraded, logs to `/var/log/unattended-upgrades.log`, and triggers `reboot` when `/lib/modules/$(uname -r)` is missing or `/var/run/reboot-required` exists (if `AUTO_REBOOT=true`).
 
 ### Operations & Rollback
 
@@ -88,10 +98,10 @@ sh scripts/deploy-alpine.sh -y \
 # Trigger manual deploy
 /usr/local/bin/lachlan-site-deploy
 
+# List releases and roll back atomically to the previous release
+/usr/local/bin/lachlan-site-rollback --list
+/usr/local/bin/lachlan-site-rollback
+
 # Inspect logs
 tail -f /var/log/lachlan-site/deploy.log /var/log/lachlan-site/webhook.log /var/log/unattended-upgrades.log
-
-# Roll back to a previous release
-ls -1dt /srv/website/releases/*
-ln -sfn /srv/website/releases/<timestamp-sha> /srv/website/current
 ```
