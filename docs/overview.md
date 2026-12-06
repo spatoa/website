@@ -23,8 +23,7 @@
 ├── docs/                     # Modular codebase documentation for agents and contributors
 ├── scripts/                  # Verification, test suites, and Alpine deployment automation
 │   ├── deploy-alpine.sh      # Idempotent Alpine host provisioning, Caddy, webhook, unattended upgrades
-│   ├── test-desert-golfing.js# Node unit tests for Desert Golfing & Sequencer Blueprint
-│   └── verify-browser.js     # Headless Chromium screenshot verification across /, /desktop/, /golf/
+│   └── test-desert-golfing.js# Node unit tests for Desert Golfing & Sequencer Blueprint
 ├── static/
 │   ├── css/                  # Modular stylesheets (tokens.css, base.css, layout.css, desktop_mode.css, components/)
 │   ├── images/               # Static images (frutiger_user.svg, homepage_20261019.jpg, mr_network.jpg)

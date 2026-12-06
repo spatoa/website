@@ -2,21 +2,25 @@
 # ==============================================================================
 # Lachlan's World — Alpine Linux Deployment Meta Script
 #
-# Provisions a fresh Alpine Linux host with:
-#   - Preflight host, repository, disk, and network validation
+# Provisions a fresh Alpine Linux host using native apk packages:
+#   - Interactive configuration prompts by default (bypass with -y / --yes)
+#   - Preflight host, community-repo, disk, and network validation
 #   - Unprivileged build/webhook user (default: sitebuild)
+#   - Optional SSH ed25519 deploy-key setup for git@/ssh:// repositories
 #   - Atomic Zola static site deployment from Git (/usr/local/bin/lachlan-site-deploy)
-#   - HMAC-SHA256 verified webhook listener (Forgejo/Gitea/GitHub) + OpenRC service
-#   - Caddy web server with auto-HTTPS, 404.html error handling, and webhook proxy
-#   - Cron-scheduled unattended apk upgrades with conditional kernel reboot
+#   - Native Alpine `webhook` package + /etc/webhook/hooks.json + OpenRC service
+#   - Modular hardened Caddy site drop-in (/etc/caddy/sites.d/<domain>.caddy)
+#   - Dual-stack IPv4/IPv6 nftables firewall (/etc/nftables.nft) + OpenRC service
+#   - Cron-scheduled unattended apk upgrades with service restarts & kernel reboot
 #
 # Usage:
-#   sh scripts/deploy-alpine.sh --domain www.lachlans.world --repo https://git.lachlans.world/spatoa/website.git
+#   sh scripts/deploy-alpine.sh
+#   sh scripts/deploy-alpine.sh -y --domain www.lachlans.world --repo https://git.lachlans.world/spatoa/website.git
 # ==============================================================================
 set -eu
 
 # ------------------------------------------------------------------------------
-# Defaults (override via CLI flags or environment variables)
+# Defaults (override via CLI flags, interactive prompts, or environment vars)
 # ------------------------------------------------------------------------------
 DOMAIN="${DOMAIN:-}"
 REPO_URL="${REPO_URL:-}"
@@ -24,19 +28,25 @@ BRANCH="${BRANCH:-main}"
 WEB_ROOT="${WEB_ROOT:-/srv/website}"
 SITE_USER="${SITE_USER:-sitebuild}"
 WEBHOOK_PORT="${WEBHOOK_PORT:-9000}"
-WEBHOOK_PATH="${WEBHOOK_PATH:-/_webhook}"
+WEBHOOK_PATH="${WEBHOOK_PATH:-/hooks}"
+HOOK_ID="${HOOK_ID:-deploy-site}"
 WEBHOOK_SECRET="${WEBHOOK_SECRET:-}"
+SSH_PORT="${SSH_PORT:-}"
 UPGRADE_SCHEDULE="${UPGRADE_SCHEDULE:-0 4 * * *}"
 AUTO_REBOOT="${AUTO_REBOOT:-true}"
+ASSUME_YES="${ASSUME_YES:-false}"
 DRY_RUN="${DRY_RUN:-false}"
 
 CONFIG_DIR="/etc/lachlan-site"
 LOG_DIR="/var/log/lachlan-site"
 DEPLOY_BIN="/usr/local/bin/lachlan-site-deploy"
-WEBHOOK_BIN="/usr/local/bin/lachlan-webhook.py"
 UPGRADE_BIN="/usr/local/sbin/alpine-unattended-upgrade"
+WEBHOOK_DIR="/etc/webhook"
+WEBHOOK_HOOKS_FILE="/etc/webhook/hooks.json"
 WEBHOOK_SERVICE="/etc/init.d/lachlan-webhook"
 CADDYFILE="/etc/caddy/Caddyfile"
+CADDY_SITES_DIR="/etc/caddy/sites.d"
+NFTABLES_CONF="/etc/nftables.nft"
 LOCK_FILE="/var/lock/lachlan-site-deploy.lock"
 
 # ------------------------------------------------------------------------------
@@ -63,29 +73,79 @@ run_cmd() {
   fi
 }
 
+detect_ssh_port() {
+  if [ -n "$SSH_PORT" ]; then
+    return
+  fi
+  if [ -r /etc/ssh/sshd_config ]; then
+    DETECTED_PORT="$(awk '/^[[:space:]]*Port[[:space:]]+[0-9]+/{print $2; exit}' /etc/ssh/sshd_config 2>/dev/null || true)"
+    if [ -n "$DETECTED_PORT" ]; then
+      SSH_PORT="$DETECTED_PORT"
+      return
+    fi
+  fi
+  SSH_PORT="22"
+}
+
+is_ssh_repo() {
+  case "$REPO_URL" in
+    git@*|ssh://*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+prompt_value() {
+  _var_name="$1"
+  _prompt_label="$2"
+  _default_val="$3"
+  _required="${4:-false}"
+
+  while :; do
+    if [ -n "$_default_val" ]; then
+      printf '%s [%s]: ' "$_prompt_label" "$_default_val"
+    else
+      printf '%s: ' "$_prompt_label"
+    fi
+    IFS= read -r _reply || die "Aborted while reading input."
+    if [ -z "$_reply" ]; then
+      _reply="$_default_val"
+    fi
+    if [ "$_required" = "true" ] && [ -z "$_reply" ]; then
+      printf '  Value is required.\n'
+      continue
+    fi
+    eval "$_var_name=\$_reply"
+    break
+  done
+}
+
 usage() {
   cat <<'EOF'
-Usage: deploy-alpine.sh --domain <domain> --repo <git-url> [OPTIONS]
+Usage: deploy-alpine.sh [OPTIONS]
 
-Required (via flags or env vars DOMAIN / REPO_URL):
-  --domain <host>            Public domain name served by Caddy (e.g. www.lachlans.world)
-  --repo <url>               Git repository URL containing the Zola website
+Interactive by default. Prompts for settings and asks for confirmation
+unless -y / --yes is passed.
 
 Options:
+  -y, --yes                  Non-interactive mode; accept defaults/flags and proceed
+  --domain <host>            Public domain name served by Caddy (e.g. www.lachlans.world)
+  --repo <url>               Git repository URL containing the Zola website
   --branch <name>            Git branch to deploy (default: main)
   --web-root <path>          Base deployment directory (default: /srv/website)
   --user <name>              Unprivileged user for git/zola/webhook (default: sitebuild)
   --webhook-port <port>      Localhost webhook listener port (default: 9000)
-  --webhook-path <path>      HTTPS path proxied to webhook listener (default: /_webhook)
+  --webhook-path <path>      URL path prefix proxied to webhook (default: /hooks)
+  --hook-id <id>             Webhook hook ID (default: deploy-site -> /hooks/deploy-site)
   --webhook-secret <secret>  Shared HMAC-SHA256 secret (auto-generated if omitted)
+  --ssh-port <port>          SSH port allowed by nftables (default: auto-detected or 22)
   --upgrade-schedule <cron>  Cron schedule for apk upgrades (default: "0 4 * * *")
-  --auto-reboot <true|false> Reboot automatically when kernel updates require it (default: true)
+  --auto-reboot <true|false> Reboot automatically on kernel upgrades (default: true)
   --dry-run                  Print planned actions without modifying the host
   -h, --help                 Show this help message and exit
 
 Environment overrides:
-  DOMAIN, REPO_URL, BRANCH, WEB_ROOT, SITE_USER, WEBHOOK_PORT,
-  WEBHOOK_PATH, WEBHOOK_SECRET, UPGRADE_SCHEDULE, AUTO_REBOOT, DRY_RUN
+  DOMAIN, REPO_URL, BRANCH, WEB_ROOT, SITE_USER, WEBHOOK_PORT, WEBHOOK_PATH,
+  HOOK_ID, WEBHOOK_SECRET, SSH_PORT, UPGRADE_SCHEDULE, AUTO_REBOOT, ASSUME_YES, DRY_RUN
 EOF
 }
 
@@ -94,6 +154,10 @@ EOF
 # ------------------------------------------------------------------------------
 while [ "$#" -gt 0 ]; do
   case "$1" in
+    -y|--yes)
+      ASSUME_YES="true"
+      shift
+      ;;
     --domain)
       [ "$#" -ge 2 ] || die "--domain requires a value"
       DOMAIN="$2"
@@ -129,9 +193,19 @@ while [ "$#" -gt 0 ]; do
       WEBHOOK_PATH="$2"
       shift 2
       ;;
+    --hook-id)
+      [ "$#" -ge 2 ] || die "--hook-id requires a value"
+      HOOK_ID="$2"
+      shift 2
+      ;;
     --webhook-secret)
       [ "$#" -ge 2 ] || die "--webhook-secret requires a value"
       WEBHOOK_SECRET="$2"
+      shift 2
+      ;;
+    --ssh-port)
+      [ "$#" -ge 2 ] || die "--ssh-port requires a value"
+      SSH_PORT="$2"
       shift 2
       ;;
     --upgrade-schedule)
@@ -158,12 +232,61 @@ while [ "$#" -gt 0 ]; do
   esac
 done
 
+detect_ssh_port
+
+# ------------------------------------------------------------------------------
+# Interactive Configuration & Confirmation
+# ------------------------------------------------------------------------------
+interactive_configure() {
+  if [ "$ASSUME_YES" = "true" ]; then
+    return
+  fi
+
+  [ -t 0 ] || die "Interactive mode requires a TTY. Pass -y/--yes with --domain and --repo for non-interactive runs."
+
+  printf '\n=== Lachlan'\''s World — Alpine Host Deployment Setup ===\n'
+  printf 'Press Enter to accept any value shown in [brackets].\n\n'
+
+  prompt_value DOMAIN "Public domain (e.g. www.lachlans.world)" "$DOMAIN" "true"
+  prompt_value REPO_URL "Git repository URL (HTTPS or SSH)" "$REPO_URL" "true"
+  prompt_value BRANCH "Git branch to deploy" "$BRANCH" "true"
+  prompt_value WEB_ROOT "Deployment root directory" "$WEB_ROOT" "true"
+  prompt_value SITE_USER "Unprivileged system user" "$SITE_USER" "true"
+  prompt_value WEBHOOK_PORT "Localhost webhook port" "$WEBHOOK_PORT" "true"
+  prompt_value WEBHOOK_PATH "Webhook URL prefix path" "$WEBHOOK_PATH" "true"
+  prompt_value HOOK_ID "Webhook hook ID" "$HOOK_ID" "true"
+  prompt_value SSH_PORT "SSH port allowed in nftables" "$SSH_PORT" "true"
+  prompt_value UPGRADE_SCHEDULE "Unattended apk upgrade cron schedule" "$UPGRADE_SCHEDULE" "true"
+  prompt_value AUTO_REBOOT "Reboot automatically on kernel updates (true/false)" "$AUTO_REBOOT" "true"
+
+  printf '\n--- Deployment Plan Summary ---\n'
+  printf '  Domain:           %s\n' "$DOMAIN"
+  printf '  Git Repository:   %s (branch: %s)\n' "$REPO_URL" "$BRANCH"
+  printf '  Web Root:         %s\n' "$WEB_ROOT"
+  printf '  Build User:       %s\n' "$SITE_USER"
+  printf '  Webhook Endpoint: https://%s%s/%s (local 127.0.0.1:%s)\n' "$DOMAIN" "${WEBHOOK_PATH%/}" "$HOOK_ID" "$WEBHOOK_PORT"
+  printf '  Caddy Drop-in:    %s/%s.caddy\n' "$CADDY_SITES_DIR" "$DOMAIN"
+  printf '  Firewall (nft):   Allow TCP %s, 80, 443 + ICMP/ICMPv6 (IPv4/IPv6)\n' "$SSH_PORT"
+  printf '  Upgrades (cron):  %s (auto-reboot: %s)\n' "$UPGRADE_SCHEDULE" "$AUTO_REBOOT"
+  printf '  Dry Run:          %s\n\n' "$DRY_RUN"
+
+  printf 'Proceed with deployment? [y/N]: '
+  IFS= read -r _confirm || exit 1
+  case "$_confirm" in
+    y|Y|yes|YES) ;;
+    *)
+      log_info "Deployment canceled by user."
+      exit 0
+      ;;
+  esac
+}
+
 # ------------------------------------------------------------------------------
 # Input Validation
 # ------------------------------------------------------------------------------
 validate_inputs() {
-  [ -n "$DOMAIN" ] || die "--domain is required (or set DOMAIN)"
-  [ -n "$REPO_URL" ] || die "--repo is required (or set REPO_URL)"
+  [ -n "$DOMAIN" ] || die "--domain is required (or run interactively without -y)"
+  [ -n "$REPO_URL" ] || die "--repo is required (or run interactively without -y)"
 
   case "$DOMAIN" in
     *[!A-Za-z0-9.-]*|*..*|-*|*-)
@@ -183,9 +306,20 @@ validate_inputs() {
     die "--webhook-port must be between 1024 and 65535 (got: $WEBHOOK_PORT)"
   fi
 
-  case "$WEBHOOK_PATH" in
-    /*) ;;
-    *) die "--webhook-path must start with '/' (got: $WEBHOOK_PATH)" ;;
+  case "$SSH_PORT" in
+    ''|*[!0-9]*) die "--ssh-port must be numeric (got: $SSH_PORT)" ;;
+  esac
+  if [ "$SSH_PORT" -lt 1 ] || [ "$SSH_PORT" -gt 65535 ]; then
+    die "--ssh-port must be between 1 and 65535 (got: $SSH_PORT)"
+  fi
+
+  # Normalize WEBHOOK_PATH to /<prefix> (no trailing slash)
+  WEBHOOK_PATH="/$(printf '%s' "$WEBHOOK_PATH" | sed 's|^/*||; s|/*$||')"
+  [ "$WEBHOOK_PATH" != "/" ] || die "--webhook-path must be a non-root path like /hooks"
+  WEBHOOK_URLPREFIX="${WEBHOOK_PATH#/}"
+
+  case "$HOOK_ID" in
+    ''|*[!A-Za-z0-9_-]*) die "--hook-id must contain only A-Za-z0-9_- (got: $HOOK_ID)" ;;
   esac
 
   case "$AUTO_REBOOT" in
@@ -229,14 +363,14 @@ preflight_checks() {
     fi
   fi
 
-  # Ensure Alpine community repository is enabled (required for zola & caddy)
+  # Ensure Alpine community repository is enabled (required for zola, caddy, webhook)
   if [ -f /etc/apk/repositories ]; then
     if grep -Eq '^[[:space:]]*[^#].*/community([[:space:]]|$)' /etc/apk/repositories; then
       log_info "Alpine community repository is already enabled."
     elif grep -Eq '^[[:space:]]*#.*\/community([[:space:]]|$)' /etc/apk/repositories; then
       log_info "Enabling commented Alpine community repository in /etc/apk/repositories..."
       if [ "$DRY_RUN" = "true" ]; then
-        printf '[dry-run] sed -i uncomment community repo in /etc/apk/repositories\n'
+        printf '[dry-run] uncomment community repo in /etc/apk/repositories\n'
       else
         sed -i -E 's|^[[:space:]]*#([[:space:]]*https?://.*/community)|\1|' /etc/apk/repositories
       fi
@@ -258,30 +392,31 @@ preflight_checks() {
 }
 
 # ------------------------------------------------------------------------------
-# Install Packages & Create User / Directories
+# Install Native Alpine Packages
 # ------------------------------------------------------------------------------
 install_dependencies() {
-  log_info "Installing required Alpine packages..."
+  log_info "Installing native Alpine apk packages..."
+  PKGS="git zola caddy webhook nftables ca-certificates curl openssl util-linux-misc openrc"
+  if is_ssh_repo; then
+    PKGS="$PKGS openssh-client"
+  fi
+
   run_cmd apk update
-  run_cmd apk add --no-cache \
-    git \
-    zola \
-    caddy \
-    python3 \
-    ca-certificates \
-    curl \
-    openssl \
-    util-linux-misc \
-    openrc
+  # shellcheck disable=SC2086
+  run_cmd apk add --no-cache $PKGS
 
   if [ "$DRY_RUN" != "true" ]; then
     command -v zola >/dev/null 2>&1 || die "zola binary not found after apk add"
     command -v caddy >/dev/null 2>&1 || die "caddy binary not found after apk add"
-    command -v python3 >/dev/null 2>&1 || die "python3 binary not found after apk add"
+    command -v webhook >/dev/null 2>&1 || die "webhook binary not found after apk add"
+    command -v nft >/dev/null 2>&1 || die "nft binary not found after apk add"
     command -v flock >/dev/null 2>&1 || die "flock binary not found after apk add"
   fi
 }
 
+# ------------------------------------------------------------------------------
+# Create User, Directories & Optional SSH Deploy Key
+# ------------------------------------------------------------------------------
 setup_user_and_dirs() {
   log_info "Configuring least-privilege user '$SITE_USER' and directory layout..."
 
@@ -328,11 +463,81 @@ WEB_ROOT=$WEB_ROOT
 SITE_USER=$SITE_USER
 WEBHOOK_PORT=$WEBHOOK_PORT
 WEBHOOK_PATH=$WEBHOOK_PATH
+HOOK_ID=$HOOK_ID
+SSH_PORT=$SSH_PORT
 UPGRADE_SCHEDULE="$UPGRADE_SCHEDULE"
 AUTO_REBOOT=$AUTO_REBOOT
 EOF
   chown root:"$SITE_USER" "$CONFIG_DIR/deploy.env"
   chmod 0640 "$CONFIG_DIR/deploy.env"
+}
+
+setup_ssh_deploy_key() {
+  if ! is_ssh_repo; then
+    return
+  fi
+
+  log_info "SSH repository URL detected; preparing ed25519 deploy key for '$SITE_USER'..."
+  if [ "$DRY_RUN" = "true" ]; then
+    printf '[dry-run] configure %s/.ssh/id_ed25519 and known_hosts\n' "$WEB_ROOT"
+    return
+  fi
+
+  SSH_DIR="$WEB_ROOT/.ssh"
+  KEY_FILE="$SSH_DIR/id_ed25519"
+  KNOWN_HOSTS="$SSH_DIR/known_hosts"
+
+  mkdir -p "$SSH_DIR"
+  chmod 0700 "$SSH_DIR"
+  chown "$SITE_USER:$SITE_USER" "$SSH_DIR"
+
+  if [ ! -f "$KEY_FILE" ]; then
+    ssh-keygen -t ed25519 -N "" -C "deploy@${DOMAIN}" -f "$KEY_FILE" >/dev/null
+    chown "$SITE_USER:$SITE_USER" "$KEY_FILE" "${KEY_FILE}.pub"
+    chmod 0600 "$KEY_FILE"
+    chmod 0644 "${KEY_FILE}.pub"
+  fi
+
+  # Extract host and optional port from git@host:path or ssh://user@host[:port]/path
+  SSH_HOST=""
+  SSH_REPO_PORT="22"
+  case "$REPO_URL" in
+    ssh://*)
+      _hostport="${REPO_URL#ssh://}"
+      _hostport="${_hostport#*@}"
+      _hostport="${_hostport%%/*}"
+      case "$_hostport" in
+        *:*)
+          SSH_HOST="${_hostport%:*}"
+          SSH_REPO_PORT="${_hostport##*:}"
+          ;;
+        *)
+          SSH_HOST="$_hostport"
+          ;;
+      esac
+      ;;
+    git@*)
+      _rest="${REPO_URL#git@}"
+      SSH_HOST="${_rest%%:*}"
+      ;;
+  esac
+
+  if [ -n "$SSH_HOST" ]; then
+    ssh-keyscan -p "$SSH_REPO_PORT" -H "$SSH_HOST" >> "$KNOWN_HOSTS" 2>/dev/null || true
+    if [ -f "$KNOWN_HOSTS" ]; then
+      sort -u "$KNOWN_HOSTS" -o "$KNOWN_HOSTS"
+      chown "$SITE_USER:$SITE_USER" "$KNOWN_HOSTS"
+      chmod 0644 "$KNOWN_HOSTS"
+    fi
+  fi
+
+  printf '\n--- SSH Deploy Public Key (%s.pub) ---\n' "$KEY_FILE"
+  cat "${KEY_FILE}.pub"
+  printf '---------------------------------------------\n'
+  if [ "$ASSUME_YES" != "true" ] && [ -t 0 ]; then
+    printf 'Add this read-only deploy key to your Git host, then press Enter to continue...'
+    IFS= read -r _pause || true
+  fi
 }
 
 # ------------------------------------------------------------------------------
@@ -365,6 +570,10 @@ flock -x 9
 
 if [ "\$(id -un)" != "\$SITE_USER" ]; then
   exec su -s /bin/sh "\$SITE_USER" -c "exec '$DEPLOY_BIN'"
+fi
+
+if [ -f "\$WEB_ROOT/.ssh/id_ed25519" ]; then
+  export GIT_SSH_COMMAND="ssh -i \$WEB_ROOT/.ssh/id_ed25519 -o IdentitiesOnly=yes -o UserKnownHostsFile=\$WEB_ROOT/.ssh/known_hosts -o StrictHostKeyChecking=yes"
 fi
 
 echo "[deploy] Starting deploy at \$TIMESTAMP (branch: \$BRANCH)..."
@@ -403,164 +612,80 @@ EOF
 }
 
 # ------------------------------------------------------------------------------
-# Install Webhook Listener & OpenRC Service
+# Install Native Alpine `webhook` Config & OpenRC Service
 # ------------------------------------------------------------------------------
 install_webhook_service() {
-  log_info "Installing HMAC-SHA256 webhook listener at $WEBHOOK_BIN..."
+  log_info "Configuring native Alpine webhook service ($WEBHOOK_HOOKS_FILE & $WEBHOOK_SERVICE)..."
   if [ "$DRY_RUN" = "true" ]; then
-    printf '[dry-run] write %s and %s\n' "$WEBHOOK_BIN" "$WEBHOOK_SERVICE"
+    printf '[dry-run] write %s and %s\n' "$WEBHOOK_HOOKS_FILE" "$WEBHOOK_SERVICE"
     return
   fi
 
-  cat > "$WEBHOOK_BIN" <<'EOF'
-#!/usr/bin/env python3
-"""Lightweight HMAC-SHA256 webhook receiver for Forgejo, Gitea, and GitHub."""
+  mkdir -p "$WEBHOOK_DIR"
+  chown root:"$SITE_USER" "$WEBHOOK_DIR"
+  chmod 0750 "$WEBHOOK_DIR"
 
-import hashlib
-import hmac
-import json
-import os
-import subprocess
-import sys
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-
-WEBHOOK_PORT = int(os.environ.get("WEBHOOK_PORT", "9000"))
-WEBHOOK_PATH = os.environ.get("WEBHOOK_PATH", "/_webhook")
-TARGET_BRANCH = os.environ.get("BRANCH", "main")
-SECRET_FILE = os.environ.get("SECRET_FILE", "/etc/lachlan-site/webhook.secret")
-DEPLOY_BIN = os.environ.get("DEPLOY_BIN", "/usr/local/bin/lachlan-site-deploy")
-LOG_FILE = os.environ.get("DEPLOY_LOG", "/var/log/lachlan-site/deploy.log")
-MAX_BODY_BYTES = 2 * 1024 * 1024
-
-
-def load_secret() -> bytes:
-    with open(SECRET_FILE, "r", encoding="utf-8") as f:
-        return f.read().strip().encode("utf-8")
-
-
-def verify_signature(headers, body: bytes, secret: bytes) -> bool:
-    sig_256 = headers.get("X-Hub-Signature-256")
-    if sig_256:
-        if not sig_256.startswith("sha256="):
-            return False
-        expected = "sha256=" + hmac.new(secret, body, hashlib.sha256).hexdigest()
-        return hmac.compare_digest(sig_256.strip(), expected)
-
-    for header_name in ("X-Forgejo-Signature", "X-Gitea-Signature"):
-        raw_sig = headers.get(header_name)
-        if raw_sig:
-            expected = hmac.new(secret, body, hashlib.sha256).hexdigest()
-            return hmac.compare_digest(raw_sig.strip(), expected)
-
-    return False
-
-
-class WebhookHandler(BaseHTTPRequestHandler):
-    server_version = "LachlanWebhook/1.0"
-
-    def _send(self, code: int, message: str) -> None:
-        payload = (message + "\n").encode("utf-8")
-        self.send_response(code)
-        self.send_header("Content-Type", "text/plain; charset=utf-8")
-        self.send_header("Content-Length", str(len(payload)))
-        self.end_headers()
-        self.wfile.write(payload)
-
-    def do_GET(self) -> None:
-        if self.path == "/health":
-            self._send(200, "OK")
-        else:
-            self._send(404, "Not Found")
-
-    def do_POST(self) -> None:
-        if self.path.split("?", 1)[0] != WEBHOOK_PATH:
-            self._send(404, "Not Found")
-            return
-
-        try:
-            length = int(self.headers.get("Content-Length", "0"))
-        except ValueError:
-            self._send(400, "Invalid Content-Length")
-            return
-
-        if length <= 0 or length > MAX_BODY_BYTES:
-            self._send(413, "Payload size out of bounds")
-            return
-
-        body = self.rfile.read(length)
-        try:
-            secret = load_secret()
-        except OSError as exc:
-            self.log_error("Failed to read webhook secret: %s", exc)
-            self._send(500, "Server configuration error")
-            return
-
-        if not verify_signature(self.headers, body, secret):
-            self._send(403, "Invalid signature")
-            return
-
-        event = (
-            self.headers.get("X-GitHub-Event")
-            or self.headers.get("X-Forgejo-Event")
-            or self.headers.get("X-Gitea-Event")
-            or "push"
-        )
-        if event == "ping":
-            self._send(200, "pong")
-            return
-        if event != "push":
-            self._send(202, f"Ignored event: {event}")
-            return
-
-        try:
-            data = json.loads(body.decode("utf-8"))
-        except (UnicodeDecodeError, json.JSONDecodeError):
-            self._send(400, "Malformed JSON payload")
-            return
-
-        expected_ref = f"refs/heads/{TARGET_BRANCH}"
-        ref = data.get("ref", "")
-        if ref and ref != expected_ref:
-            self._send(202, f"Ignored ref: {ref}")
-            return
-
-        os.makedirs(os.path.dirname(LOG_FILE), exist_ok=True)
-        log_handle = open(LOG_FILE, "a", encoding="utf-8")
-        subprocess.Popen(
-            [DEPLOY_BIN],
-            stdout=log_handle,
-            stderr=subprocess.STDOUT,
-            start_new_session=True,
-        )
-        log_handle.close()
-        self._send(202, f"Deploy queued for {expected_ref}")
-
-    def log_message(self, fmt: str, *args) -> None:
-        sys.stderr.write(f"[webhook] {self.address_string()} - {fmt % args}\n")
-
-
-def main() -> None:
-    server = ThreadingHTTPServer(("127.0.0.1", WEBHOOK_PORT), WebhookHandler)
-    sys.stderr.write(
-        f"[webhook] Listening on 127.0.0.1:{WEBHOOK_PORT}{WEBHOOK_PATH} (branch: {TARGET_BRANCH})\n"
-    )
-    server.serve_forever()
-
-
-if __name__ == "__main__":
-    main()
+  # Secret is injected at runtime via `-template` and WEBHOOK_SECRET env var (zero secrets on disk in hooks.json)
+  cat > "$WEBHOOK_HOOKS_FILE" <<EOF
+[
+  {
+    "id": "$HOOK_ID",
+    "execute-command": "$DEPLOY_BIN",
+    "command-working-directory": "$WEB_ROOT",
+    "response-message": "Deploy queued for branch $BRANCH",
+    "trigger-rule": {
+      "and": [
+        {
+          "match": {
+            "type": "value",
+            "value": "refs/heads/$BRANCH",
+            "parameter": {
+              "source": "payload",
+              "name": "ref"
+            }
+          }
+        },
+        {
+          "or": [
+            {
+              "match": {
+                "type": "payload-hmac-sha256",
+                "secret": "{{ getenv \"WEBHOOK_SECRET\" }}",
+                "parameter": {
+                  "source": "header",
+                  "name": "X-Hub-Signature-256"
+                }
+              }
+            },
+            {
+              "match": {
+                "type": "payload-hmac-sha256",
+                "secret": "{{ getenv \"WEBHOOK_SECRET\" }}",
+                "parameter": {
+                  "source": "header",
+                  "name": "X-Gitea-Signature"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+]
 EOF
-  chmod 0755 "$WEBHOOK_BIN"
+  chown root:"$SITE_USER" "$WEBHOOK_HOOKS_FILE"
+  chmod 0640 "$WEBHOOK_HOOKS_FILE"
 
   cat > "$WEBHOOK_SERVICE" <<EOF
 #!/sbin/openrc-run
 
 name="lachlan-webhook"
-description="Lachlan's World Git Webhook Receiver"
+description="Lachlan's World Native Webhook Receiver (adnanh/webhook)"
 
 supervisor=supervise-daemon
-command="/usr/bin/python3"
-command_args="$WEBHOOK_BIN"
+command="/usr/bin/webhook"
+command_args="-hooks $WEBHOOK_HOOKS_FILE -template -ip 127.0.0.1 -port $WEBHOOK_PORT -urlprefix $WEBHOOK_URLPREFIX -verbose"
 command_user="$SITE_USER:$SITE_USER"
 output_log="$LOG_DIR/webhook.log"
 error_log="$LOG_DIR/webhook.log"
@@ -571,12 +696,10 @@ depend() {
 }
 
 start_pre() {
-  export WEBHOOK_PORT="$WEBHOOK_PORT"
-  export WEBHOOK_PATH="$WEBHOOK_PATH"
-  export BRANCH="$BRANCH"
-  export SECRET_FILE="$CONFIG_DIR/webhook.secret"
-  export DEPLOY_BIN="$DEPLOY_BIN"
-  export DEPLOY_LOG="$LOG_DIR/deploy.log"
+  if [ -r "$CONFIG_DIR/webhook.secret" ]; then
+    WEBHOOK_SECRET="\$(cat "$CONFIG_DIR/webhook.secret")"
+    export WEBHOOK_SECRET
+  fi
 }
 EOF
   chmod 0755 "$WEBHOOK_SERVICE"
@@ -586,46 +709,125 @@ EOF
 }
 
 # ------------------------------------------------------------------------------
-# Configure Caddy Web Server & OpenRC Service
+# Configure Modular Hardened Caddy Drop-In (/etc/caddy/sites.d/<domain>.caddy)
 # ------------------------------------------------------------------------------
 configure_caddy() {
-  log_info "Configuring Caddy at $CADDYFILE for domain '$DOMAIN'..."
+  SITE_CADDY="$CADDY_SITES_DIR/${DOMAIN}.caddy"
+  log_info "Configuring modular hardened Caddy drop-in at $SITE_CADDY..."
   if [ "$DRY_RUN" = "true" ]; then
-    printf '[dry-run] write %s, validate, and enable caddy OpenRC service\n' "$CADDYFILE"
+    printf '[dry-run] write %s, ensure import in %s, validate, and enable caddy OpenRC service\n' "$SITE_CADDY" "$CADDYFILE"
     return
   fi
 
-  mkdir -p /etc/caddy
-  if [ -f "$CADDYFILE" ]; then
-    cp "$CADDYFILE" "${CADDYFILE}.bak.$(date -u +%Y%m%dT%H%M%SZ)"
+  mkdir -p /etc/caddy "$CADDY_SITES_DIR" /var/log/caddy
+  if getent passwd caddy >/dev/null 2>&1; then
+    chown caddy:caddy /var/log/caddy
   fi
+  chmod 0750 /var/log/caddy
 
-  cat > "$CADDYFILE" <<EOF
-$DOMAIN {
+  APEX_BLOCK=""
+  case "$DOMAIN" in
+    www.*)
+      APEX_DOMAIN="${DOMAIN#www.}"
+      APEX_BLOCK="$APEX_DOMAIN {
+  redir https://$DOMAIN{uri} permanent
+}
+
+"
+      ;;
+  esac
+
+  cat > "$SITE_CADDY" <<EOF
+# Hardened Caddy site drop-in for $DOMAIN (generated by deploy-alpine.sh)
+${APEX_BLOCK}$DOMAIN {
+  root * $WEB_ROOT/current
   encode zstd gzip
 
-  header {
-    X-Content-Type-Options nosniff
-    X-Frame-Options SAMEORIGIN
-    Referrer-Policy strict-origin-when-cross-origin
+  log {
+    output file /var/log/caddy/access.log {
+      roll_size 10mb
+      roll_keep 5
+      roll_keep_for 720h
+    }
+    format json
   }
 
-  handle $WEBHOOK_PATH {
+  header {
+    Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+    X-Content-Type-Options "nosniff"
+    X-Frame-Options "DENY"
+    Referrer-Policy "strict-origin-when-cross-origin"
+    Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()"
+    Cross-Origin-Opener-Policy "same-origin"
+    Cross-Origin-Resource-Policy "same-origin"
+    # Strict script-src without 'unsafe-inline' (all scripts are externalized); allows SVG/base64 wallpapers & future WASM games
+    Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests"
+    -Server
+    -X-Powered-By
+    ?Cache-Control "no-cache"
+  }
+
+  # Revalidate unhashed CSS/JS cleanly while caching images/icons/fonts for 24h
+  @css_js {
+    path *.css *.js
+  }
+  header @css_js Cache-Control "no-cache"
+
+  @media {
+    path *.ico *.gif *.webp *.avif *.jpg *.jpeg *.png *.svg *.woff *.woff2
+  }
+  header @media Cache-Control "public, max-age=86400"
+
+  # Block hidden dotfiles (e.g. .git, .env)
+  @dotfiles {
+    path /.* */.*
+  }
+  respond @dotfiles 404
+
+  # Route webhook requests to the local webhook daemon (POST only, 2MB max body)
+  handle ${WEBHOOK_PATH}/* {
+    @webhook_bad_method {
+      not method POST
+    }
+    respond @webhook_bad_method 405
+
+    request_body {
+      max_size 2MB
+    }
     reverse_proxy 127.0.0.1:$WEBHOOK_PORT
   }
 
+  # Serve static files for GET/HEAD requests
   handle {
-    root * $WEB_ROOT/current
-    file_server
+    @static_bad_method {
+      not method GET HEAD
+    }
+    respond @static_bad_method 405
 
-    handle_errors {
-      @404 expression {http.error.status_code} == 404
-      rewrite @404 /404.html
+    file_server
+  }
+
+  # Serve Zola's generated 404.html on missing pages
+  handle_errors {
+    @404 expression \`{err.status_code} == 404\`
+    handle @404 {
+      rewrite * /404.html
       file_server
     }
   }
 }
 EOF
+
+  # Ensure /etc/caddy/Caddyfile imports sites.d/*.caddy without clobbering sibling sites
+  if [ ! -f "$CADDYFILE" ]; then
+    cat > "$CADDYFILE" <<EOF
+# Root Caddyfile (imports modular site definitions)
+import $CADDY_SITES_DIR/*.caddy
+EOF
+  elif ! grep -Eq "^[[:space:]]*import[[:space:]]+$CADDY_SITES_DIR/\*\.caddy" "$CADDYFILE"; then
+    cp "$CADDYFILE" "${CADDYFILE}.bak.$(date -u +%Y%m%dT%H%M%SZ)"
+    printf '\nimport %s/*.caddy\n' "$CADDY_SITES_DIR" >> "$CADDYFILE"
+  fi
 
   caddy validate --config "$CADDYFILE"
   rc-update add caddy default
@@ -637,7 +839,62 @@ EOF
 }
 
 # ------------------------------------------------------------------------------
-# Configure Unattended OS Upgrades & Conditional Reboot
+# Configure Dual-Stack nftables Firewall (/etc/nftables.nft)
+# ------------------------------------------------------------------------------
+configure_nftables() {
+  log_info "Configuring nftables firewall at $NFTABLES_CONF (TCP $SSH_PORT, 80, 443 + ICMP/ICMPv6)..."
+  if [ "$DRY_RUN" = "true" ]; then
+    printf '[dry-run] write %s, validate with nft -c, enable nftables OpenRC service\n' "$NFTABLES_CONF"
+    return
+  fi
+
+  if [ -f "$NFTABLES_CONF" ]; then
+    cp "$NFTABLES_CONF" "${NFTABLES_CONF}.bak.$(date -u +%Y%m%dT%H%M%SZ)"
+  fi
+
+  TCP_PORTS="80, 443"
+  if [ "$SSH_PORT" != "80" ] && [ "$SSH_PORT" != "443" ]; then
+    TCP_PORTS="$SSH_PORT, 80, 443"
+  fi
+
+  cat > "$NFTABLES_CONF" <<EOF
+#!/usr/sbin/nft -f
+# Dual-stack IPv4/IPv6 host firewall for $DOMAIN (generated by deploy-alpine.sh)
+
+flush ruleset
+
+table inet filter {
+  chain input {
+    type filter hook input priority filter; policy drop;
+
+    iif "lo" accept
+    ct state established,related accept
+    ct state invalid drop
+
+    ip protocol icmp accept
+    meta l4proto ipv6-icmp accept
+
+    tcp dport { $TCP_PORTS } ct state new accept
+  }
+
+  chain forward {
+    type filter hook forward priority filter; policy drop;
+  }
+
+  chain output {
+    type filter hook output priority filter; policy accept;
+  }
+}
+EOF
+  chmod 0644 "$NFTABLES_CONF"
+
+  nft -c -f "$NFTABLES_CONF"
+  rc-update add nftables default
+  rc-service nftables restart || rc-service nftables start
+}
+
+# ------------------------------------------------------------------------------
+# Configure Service-Aware Unattended OS Upgrades & Conditional Reboot
 # ------------------------------------------------------------------------------
 configure_unattended_upgrades() {
   log_info "Configuring unattended Alpine apk upgrades (schedule: '$UPGRADE_SCHEDULE', auto-reboot: $AUTO_REBOOT)..."
@@ -655,8 +912,25 @@ AUTO_REBOOT="$AUTO_REBOOT"
 exec >> "\$LOG_FILE" 2>&1
 
 echo "=== [\$(date -u +%Y-%m-%dT%H:%M:%SZ)] Starting unattended apk upgrade ==="
+
+PRE_CADDY="\$(apk list -I caddy 2>/dev/null | head -n 1 || true)"
+PRE_WEBHOOK="\$(apk list -I webhook 2>/dev/null | head -n 1 || true)"
+
 apk update
 apk upgrade --available --no-cache
+
+POST_CADDY="\$(apk list -I caddy 2>/dev/null | head -n 1 || true)"
+POST_WEBHOOK="\$(apk list -I webhook 2>/dev/null | head -n 1 || true)"
+
+if [ "\$PRE_CADDY" != "\$POST_CADDY" ]; then
+  echo "[\$(date -u +%Y-%m-%dT%H:%M:%SZ)] caddy upgraded (\$PRE_CADDY -> \$POST_CADDY); reloading/restarting..."
+  rc-service caddy reload || rc-service caddy restart || true
+fi
+
+if [ "\$PRE_WEBHOOK" != "\$POST_WEBHOOK" ]; then
+  echo "[\$(date -u +%Y-%m-%dT%H:%M:%SZ)] webhook upgraded (\$PRE_WEBHOOK -> \$POST_WEBHOOK); restarting lachlan-webhook..."
+  rc-service lachlan-webhook restart || true
+fi
 
 # Determine if a reboot is needed (new kernel modules installed or explicit flag)
 RUNNING_KERNEL="\$(uname -r)"
@@ -686,7 +960,6 @@ EOF
   mkdir -p /etc/crontabs
   CRON_FILE="/etc/crontabs/root"
   touch "$CRON_FILE"
-  # Idempotent replacement of managed cron line
   grep -v "$UPGRADE_BIN" "$CRON_FILE" > "${CRON_FILE}.tmp" || true
   printf '%s %s\n' "$UPGRADE_SCHEDULE" "$UPGRADE_BIN" >> "${CRON_FILE}.tmp"
   mv "${CRON_FILE}.tmp" "$CRON_FILE"
@@ -710,9 +983,10 @@ run_initial_deploy() {
   [ -f "$WEB_ROOT/current/index.html" ] || die "Deployment failed: $WEB_ROOT/current/index.html missing"
   [ -f "$WEB_ROOT/current/desktop/index.html" ] || log_warn "$WEB_ROOT/current/desktop/index.html not found"
 
-  curl -fsS "http://127.0.0.1:${WEBHOOK_PORT}/health" >/dev/null || die "Webhook healthcheck failed"
-  rc-service caddy status >/dev/null 2>&1 || die "Caddy service is not running"
   rc-service lachlan-webhook status >/dev/null 2>&1 || die "lachlan-webhook service is not running"
+  nc -z 127.0.0.1 "$WEBHOOK_PORT" >/dev/null 2>&1 || die "webhook listener is not accepting connections on 127.0.0.1:$WEBHOOK_PORT"
+  rc-service caddy status >/dev/null 2>&1 || die "caddy service is not running"
+  rc-service nftables status >/dev/null 2>&1 || die "nftables service is not running"
   rc-service crond status >/dev/null 2>&1 || die "crond service is not running"
 }
 
@@ -725,8 +999,11 @@ print_summary() {
   Domain:           https://$DOMAIN
   Git Repository:   $REPO_URL (branch: $BRANCH)
   Web Root:         $WEB_ROOT/current
-  Webhook Endpoint: https://$DOMAIN$WEBHOOK_PATH
+  Caddy Config:     $CADDY_SITES_DIR/${DOMAIN}.caddy (imported by $CADDYFILE)
+  Webhook Endpoint: https://$DOMAIN$WEBHOOK_PATH/$HOOK_ID
+  Webhook Config:   $WEBHOOK_HOOKS_FILE (HMAC headers: X-Hub-Signature-256, X-Gitea-Signature)
   Webhook Secret:   $CONFIG_DIR/webhook.secret
+  Firewall:         $NFTABLES_CONF (TCP $SSH_PORT, 80, 443 + ICMP/ICMPv6)
   Deploy Script:    $DEPLOY_BIN
   Deploy Logs:      $LOG_DIR/deploy.log
   Webhook Logs:     $LOG_DIR/webhook.log
@@ -743,13 +1020,16 @@ EOF
 # ------------------------------------------------------------------------------
 # Main Execution
 # ------------------------------------------------------------------------------
+interactive_configure
 validate_inputs
 preflight_checks
 install_dependencies
 setup_user_and_dirs
+setup_ssh_deploy_key
 install_deploy_helper
 install_webhook_service
 configure_caddy
+configure_nftables
 configure_unattended_upgrades
 run_initial_deploy
 print_summary
