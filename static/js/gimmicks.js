@@ -4,8 +4,9 @@
  * and nostalgic Web 1.0/2.0 interactive jokes.
  *
  * @dependencies
- * - DOM: #legit-software, #gimmick-desc, #gimmick-action-btn, etc.
+ * - DOM: [data-component="gimmicks"] / #legit-software, #gimmick-desc, #gimmick-action-btn, etc.
  * - window.SiteStorage (static/js/storage-utils.js)
+ * - window.SiteComponents (static/js/component-host.js)
  *
  * @exports
  * - window.LegitSoftware
@@ -122,14 +123,8 @@
     }
   ];
 
-  let currentGimmickIndex = 0;
-  let isDownloading = false;
-  let isCompleted = false;
-
   const STAR_STRING = '\u{2B50}\u{FE0F}\u{2B50}\u{FE0F}\u{2B50}\u{FE0F}\u{2B50}\u{FE0F}\u{2B50}\u{FE0F}';
-  const randomReviewCount = Math.floor(Math.random() * 1000000) + 1;
-  const reviewUnit = randomReviewCount === 1 ? 'user review' : 'user reviews';
-  const formattedReviewString = '5.0 (' + randomReviewCount.toLocaleString('en-US') + ' ' + reviewUnit + ')';
+  let primaryInstance = null;
 
   function pickRandomIndex() {
     let lastIdx = -1;
@@ -154,148 +149,207 @@
     return newIdx;
   }
 
-  function renderGimmick(idx) {
-    if (idx < 0 || idx >= GIMMICKS.length) return;
-    currentGimmickIndex = idx;
-    const item = GIMMICKS[idx];
+  function mountGimmicks(rootEl) {
+    if (!rootEl) return null;
 
-    const panel = document.getElementById('legit-software');
-    if (!panel) return;
+    let currentGimmickIndex = 0;
+    let isDownloading = false;
+    let isCompleted = false;
+    let progressTimer = null;
+    const controller = typeof AbortController === 'function' ? new AbortController() : null;
 
-    const iconEl = document.getElementById('gimmick-icon');
-    const starsEl = panel.querySelector('.gimmick-stars');
-    const descEl = document.getElementById('gimmick-desc');
-    const btnIconEl = document.getElementById('gimmick-btn-icon');
-    const btnTextEl = document.getElementById('gimmick-btn-text');
-    const reviewEl = document.getElementById('gimmick-review-count');
+    const randomReviewCount = Math.floor(Math.random() * 1000000) + 1;
+    const reviewUnit = randomReviewCount === 1 ? 'user review' : 'user reviews';
+    const formattedReviewString = '5.0 (' + randomReviewCount.toLocaleString('en-US') + ' ' + reviewUnit + ')';
 
-    if (iconEl) iconEl.textContent = item.icon;
-    if (starsEl) starsEl.textContent = STAR_STRING;
-    if (descEl) descEl.textContent = item.desc;
-    if (btnIconEl) btnIconEl.textContent = item.btnIcon;
-    if (btnTextEl) btnTextEl.textContent = item.btnText;
-    if (reviewEl) reviewEl.textContent = formattedReviewString;
+    function renderGimmick(idx) {
+      if (idx < 0 || idx >= GIMMICKS.length) return;
+      currentGimmickIndex = idx;
+      const item = GIMMICKS[idx];
 
-    const btn = document.getElementById('gimmick-action-btn');
-    const progressContainer = document.getElementById('gimmick-progress-container');
-    const successBox = document.getElementById('gimmick-success-box');
+      const iconEl = rootEl.querySelector('#gimmick-icon');
+      const starsEl = rootEl.querySelector('.gimmick-stars');
+      const descEl = rootEl.querySelector('#gimmick-desc');
+      const btnIconEl = rootEl.querySelector('#gimmick-btn-icon');
+      const btnTextEl = rootEl.querySelector('#gimmick-btn-text');
+      const reviewEl = rootEl.querySelector('#gimmick-review-count');
 
-    if (!isCompleted && !isDownloading) {
-      if (btn) btn.removeAttribute('hidden');
-      if (progressContainer) progressContainer.setAttribute('hidden', '');
-      if (successBox) successBox.setAttribute('hidden', '');
-    }
+      if (iconEl) iconEl.textContent = item.icon;
+      if (starsEl) starsEl.textContent = STAR_STRING;
+      if (descEl) descEl.textContent = item.desc;
+      if (btnIconEl) btnIconEl.textContent = item.btnIcon;
+      if (btnTextEl) btnTextEl.textContent = item.btnText;
+      if (reviewEl) reviewEl.textContent = formattedReviewString;
 
-    const card = document.getElementById('gimmick-active-card');
-    if (card) {
-      card.classList.remove('gimmick-flash');
-      void card.offsetWidth;
-      card.classList.add('gimmick-flash');
-    }
-  }
+      const btn = rootEl.querySelector('#gimmick-action-btn');
+      const progressContainer = rootEl.querySelector('#gimmick-progress-container');
+      const successBox = rootEl.querySelector('#gimmick-success-box');
 
-  function triggerDownloadProgress() {
-    if (isDownloading || isCompleted) return;
-    const panel = document.getElementById('legit-software');
-    if (!panel) return;
-
-    isDownloading = true;
-    const item = GIMMICKS[currentGimmickIndex];
-
-    const btn = document.getElementById('gimmick-action-btn');
-    const progressContainer = document.getElementById('gimmick-progress-container');
-    const progressFill = document.getElementById('gimmick-progress-fill');
-    const progressPct = document.getElementById('gimmick-progress-pct');
-    const progressLabel = document.getElementById('gimmick-progress-label');
-    const successBox = document.getElementById('gimmick-success-box');
-
-    if (btn) btn.setAttribute('hidden', '');
-    if (successBox) successBox.setAttribute('hidden', '');
-    if (progressContainer) {
-      progressContainer.removeAttribute('hidden');
-      progressContainer.setAttribute('aria-valuenow', '0');
-    }
-    if (progressFill) progressFill.style.width = '0%';
-    if (progressPct) progressPct.textContent = '0%';
-    if (progressLabel) progressLabel.textContent = 'Connecting to remote host...';
-
-    const CHOPPY_STEPS = [
-      { pct: 0, hold: 320, label: 'Connecting to remote host...' },
-      { pct: 3, hold: 380, label: 'Establishing socket connection...' },
-      { pct: 7, hold: 420, label: 'Allocating memory buffers...' },
-      { pct: 14, hold: 550, label: 'Negotiating HTTP handshake...' },
-      { pct: 23, hold: 260, label: 'Downloading payload headers...' },
-      { pct: 38, hold: 220, label: 'Transferring unverified data packets...' },
-      { pct: 56, hold: 180, label: 'Transferring unverified data packets...' },
-      { pct: 74, hold: 150, label: 'Decompressing binary stream...' },
-      { pct: 86, hold: 130, label: 'Injecting payload into system memory...' },
-      { pct: 93, hold: 120, label: 'Checking CRC32 integrity...' },
-      { pct: 97, hold: 160, label: 'Finalizing installation...' },
-      { pct: 99, hold: 580, label: 'Finalizing installation...' },
-      { pct: 100, hold: 240, label: 'Done!' }
-    ];
-
-    let currentStepIdx = 0;
-
-    function applyStep(step) {
-      if (progressContainer) progressContainer.setAttribute('aria-valuenow', String(step.pct));
-      if (progressFill) progressFill.style.width = step.pct + '%';
-      if (progressPct) progressPct.textContent = step.pct + '%';
-      if (progressLabel) progressLabel.textContent = step.label;
-    }
-
-    function runNextStep() {
-      if (currentStepIdx >= CHOPPY_STEPS.length) {
-        isDownloading = false;
-        isCompleted = true;
-
-        const successIcon = document.getElementById('gimmick-success-icon');
-        const successText = document.getElementById('gimmick-success-text');
-
+      if (!isCompleted && !isDownloading) {
+        if (btn) btn.removeAttribute('hidden');
         if (progressContainer) progressContainer.setAttribute('hidden', '');
-        if (successBox) {
-          if (successIcon) successIcon.textContent = item.successIcon || '\u{2705}';
-          if (successText) successText.textContent = item.successMsg;
-          successBox.removeAttribute('hidden');
-        }
-        return;
+        if (successBox) successBox.setAttribute('hidden', '');
       }
 
-      const step = CHOPPY_STEPS[currentStepIdx];
-      applyStep(step);
-      currentStepIdx++;
-      setTimeout(runNextStep, step.hold);
+      const card = rootEl.querySelector('#gimmick-active-card');
+      if (card) {
+        card.classList.remove('gimmick-flash');
+        void card.offsetWidth;
+        card.classList.add('gimmick-flash');
+      }
     }
 
-    runNextStep();
-  }
+    function triggerDownloadProgress() {
+      if (isDownloading || isCompleted) return;
+      isDownloading = true;
+      const item = GIMMICKS[currentGimmickIndex];
 
-  function init() {
-    const panel = document.getElementById('legit-software');
-    if (!panel) return;
+      const btn = rootEl.querySelector('#gimmick-action-btn');
+      const progressContainer = rootEl.querySelector('#gimmick-progress-container');
+      const progressFill = rootEl.querySelector('#gimmick-progress-fill');
+      const progressPct = rootEl.querySelector('#gimmick-progress-pct');
+      const progressLabel = rootEl.querySelector('#gimmick-progress-label');
+      const successBox = rootEl.querySelector('#gimmick-success-box');
+
+      if (btn) btn.setAttribute('hidden', '');
+      if (successBox) successBox.setAttribute('hidden', '');
+      if (progressContainer) {
+        progressContainer.removeAttribute('hidden');
+        progressContainer.setAttribute('aria-valuenow', '0');
+      }
+      if (progressFill) progressFill.style.width = '0%';
+      if (progressPct) progressPct.textContent = '0%';
+      if (progressLabel) progressLabel.textContent = 'Connecting to remote host...';
+
+      const CHOPPY_STEPS = [
+        { pct: 0, hold: 320, label: 'Connecting to remote host...' },
+        { pct: 3, hold: 380, label: 'Establishing socket connection...' },
+        { pct: 7, hold: 420, label: 'Allocating memory buffers...' },
+        { pct: 14, hold: 550, label: 'Negotiating HTTP handshake...' },
+        { pct: 23, hold: 260, label: 'Downloading payload headers...' },
+        { pct: 38, hold: 220, label: 'Transferring unverified data packets...' },
+        { pct: 56, hold: 180, label: 'Transferring unverified data packets...' },
+        { pct: 74, hold: 150, label: 'Decompressing binary stream...' },
+        { pct: 86, hold: 130, label: 'Injecting payload into system memory...' },
+        { pct: 93, hold: 120, label: 'Checking CRC32 integrity...' },
+        { pct: 97, hold: 160, label: 'Finalizing installation...' },
+        { pct: 99, hold: 580, label: 'Finalizing installation...' },
+        { pct: 100, hold: 240, label: 'Done!' }
+      ];
+
+      let currentStepIdx = 0;
+
+      function applyStep(step) {
+        if (progressContainer) progressContainer.setAttribute('aria-valuenow', String(step.pct));
+        if (progressFill) progressFill.style.width = step.pct + '%';
+        if (progressPct) progressPct.textContent = step.pct + '%';
+        if (progressLabel) progressLabel.textContent = step.label;
+      }
+
+      function runNextStep() {
+        if (currentStepIdx >= CHOPPY_STEPS.length) {
+          isDownloading = false;
+          isCompleted = true;
+          progressTimer = null;
+
+          const successIcon = rootEl.querySelector('#gimmick-success-icon');
+          const successText = rootEl.querySelector('#gimmick-success-text');
+
+          if (progressContainer) progressContainer.setAttribute('hidden', '');
+          if (successBox) {
+            if (successIcon) successIcon.textContent = item.successIcon || '\u{2705}';
+            if (successText) successText.textContent = item.successMsg;
+            successBox.removeAttribute('hidden');
+          }
+          return;
+        }
+
+        const step = CHOPPY_STEPS[currentStepIdx];
+        applyStep(step);
+        currentStepIdx++;
+        progressTimer = setTimeout(runNextStep, step.hold);
+      }
+
+      runNextStep();
+    }
 
     renderGimmick(pickRandomIndex());
 
-    const actionBtn = document.getElementById('gimmick-action-btn');
+    const actionBtn = rootEl.querySelector('#gimmick-action-btn');
     if (actionBtn) {
+      const listenerOpts = controller ? { signal: controller.signal } : undefined;
       actionBtn.addEventListener('click', function (e) {
         e.preventDefault();
         triggerDownloadProgress();
-      });
+      }, listenerOpts);
+    }
+
+    const instance = {
+      getCurrentIndex: function () { return currentGimmickIndex; },
+      renderIndex: renderGimmick,
+      triggerDownload: triggerDownloadProgress,
+      isCompleted: function () { return isCompleted; },
+      pause: function () {},
+      resume: function () {},
+      unmount: function () {
+        if (progressTimer) {
+          clearTimeout(progressTimer);
+          progressTimer = null;
+        }
+        isDownloading = false;
+        if (controller) {
+          controller.abort();
+        }
+        if (primaryInstance === instance) {
+          primaryInstance = null;
+        }
+      }
+    };
+
+    if (!primaryInstance) {
+      primaryInstance = instance;
+    }
+    return instance;
+  }
+
+  if (window.SiteComponents) {
+    window.SiteComponents.register('gimmicks', mountGimmicks);
+  } else {
+    const bootFallback = function () {
+      const panel = document.getElementById('legit-software');
+      if (panel) mountGimmicks(panel);
+    };
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', bootFallback);
+    } else {
+      bootFallback();
     }
   }
 
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', init);
-  } else {
-    init();
+  function resolveInstance() {
+    if (window.SiteComponents) {
+      return window.SiteComponents.getInstance('legit-software') || primaryInstance;
+    }
+    return primaryInstance;
   }
 
   window.LegitSoftware = {
     getGimmicks: function () { return GIMMICKS; },
-    getCurrentIndex: function () { return currentGimmickIndex; },
-    renderIndex: renderGimmick,
-    triggerDownload: triggerDownloadProgress,
-    isCompleted: function () { return isCompleted; }
+    getCurrentIndex: function () {
+      const inst = resolveInstance();
+      return inst ? inst.getCurrentIndex() : 0;
+    },
+    renderIndex: function (idx) {
+      const inst = resolveInstance();
+      if (inst) inst.renderIndex(idx);
+    },
+    triggerDownload: function () {
+      const inst = resolveInstance();
+      if (inst) inst.triggerDownload();
+    },
+    isCompleted: function () {
+      const inst = resolveInstance();
+      return inst ? inst.isCompleted() : false;
+    }
   };
 })();

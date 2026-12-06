@@ -9,7 +9,8 @@
  * - window.SequencerBlueprint (static/js/sequencer/blueprint.js)
  * - window.SequencerAudio (static/js/sequencer/audio-synth.js)
  * - window.SiteStorage (static/js/storage-utils.js)
- * - DOM: #music-player, #seq-grid, #winamp-visualizer, etc.
+ * - window.SiteComponents (static/js/component-host.js)
+ * - DOM: [data-component="music-player"] / #music-player, #seq-grid, #winamp-visualizer, etc.
  *
  * @exports
  * - window.stopMusicPlayback
@@ -32,14 +33,16 @@
   const LOOKAHEAD_INTERVAL_MS = 25;
   const SCHEDULE_AHEAD_TIME_S = 0.1;
 
-  function init() {
-    const playerEl = document.getElementById('music-player');
-    if (!playerEl) return;
+  let activeMusicInstance = null;
+
+  function mountMusicPlayer(rootEl) {
+    const playerEl = rootEl || document.getElementById('music-player');
+    if (!playerEl) return null;
 
     const BP = window.SequencerBlueprint;
     const AudioMod = window.SequencerAudio;
     const storage = window.SiteStorage;
-    if (!BP || !AudioMod) return;
+    if (!BP || !AudioMod) return null;
 
     const MAX_BARS = BP.MAX_BARS;
     const MIN_BARS = BP.MIN_BARS;
@@ -47,37 +50,40 @@
     const MAX_TRACKS = BP.MAX_TRACKS;
     const STEPS_PER_BAR = BP.STEPS_PER_BAR;
 
-    // --- DOM Element References ---
-    const statusEl = document.getElementById('music-status-txt');
-    const volSlider = document.getElementById('music-volume');
-    const bpmSlider = document.getElementById('music-bpm-slider');
-    const bpmVal = document.getElementById('music-bpm-val');
-    const loopToggle = document.getElementById('music-loop-toggle');
-    const visCanvas = document.getElementById('winamp-visualizer');
+    const controller = typeof AbortController === 'function' ? new AbortController() : null;
+    const listenerOpts = controller ? { signal: controller.signal } : undefined;
 
-    const barCountBadge = document.getElementById('seq-bar-count');
-    const btnAddBar = document.getElementById('seq-add-bar');
-    const btnDelBar = document.getElementById('seq-del-bar');
-    const btnClear = document.getElementById('seq-btn-clear');
-    const btnBlueprint = document.getElementById('seq-btn-blueprint');
+    // --- DOM Element References (scoped to rootEl) ---
+    const statusEl = playerEl.querySelector('#music-status-txt');
+    const volSlider = playerEl.querySelector('#music-volume');
+    const bpmSlider = playerEl.querySelector('#music-bpm-slider');
+    const bpmVal = playerEl.querySelector('#music-bpm-val');
+    const loopToggle = playerEl.querySelector('#music-loop-toggle');
+    const visCanvas = playerEl.querySelector('#winamp-visualizer');
 
-    const trackTabs = document.getElementById('seq-track-tabs');
-    const btnAddTrack = document.getElementById('seq-add-track');
-    const btnDelTrack = document.getElementById('seq-del-track');
-    const instSelect = document.getElementById('seq-inst-select');
-    const octaveSelect = document.getElementById('seq-octave-select');
-    const btnMute = document.getElementById('seq-track-mute');
-    const btnSolo = document.getElementById('seq-track-solo');
+    const barCountBadge = playerEl.querySelector('#seq-bar-count');
+    const btnAddBar = playerEl.querySelector('#seq-add-bar');
+    const btnDelBar = playerEl.querySelector('#seq-del-bar');
+    const btnClear = playerEl.querySelector('#seq-btn-clear');
+    const btnBlueprint = playerEl.querySelector('#seq-btn-blueprint');
 
-    const scrollViewport = document.getElementById('seq-scroll-viewport');
-    const rulerEl = document.getElementById('seq-ruler');
-    const gridEl = document.getElementById('seq-grid');
+    const trackTabs = playerEl.querySelector('#seq-track-tabs');
+    const btnAddTrack = playerEl.querySelector('#seq-add-track');
+    const btnDelTrack = playerEl.querySelector('#seq-del-track');
+    const instSelect = playerEl.querySelector('#seq-inst-select');
+    const octaveSelect = playerEl.querySelector('#seq-octave-select');
+    const btnMute = playerEl.querySelector('#seq-track-mute');
+    const btnSolo = playerEl.querySelector('#seq-track-solo');
 
-    const blueprintDrawer = document.getElementById('seq-blueprint-drawer');
-    const blueprintInput = document.getElementById('seq-blueprint-input');
-    const blueprintClose = document.getElementById('seq-blueprint-close');
-    const blueprintCopy = document.getElementById('seq-blueprint-copy');
-    const blueprintLoad = document.getElementById('seq-blueprint-load');
+    const scrollViewport = playerEl.querySelector('#seq-scroll-viewport');
+    const rulerEl = playerEl.querySelector('#seq-ruler');
+    const gridEl = playerEl.querySelector('#seq-grid');
+
+    const blueprintDrawer = playerEl.querySelector('#seq-blueprint-drawer');
+    const blueprintInput = playerEl.querySelector('#seq-blueprint-input');
+    const blueprintClose = playerEl.querySelector('#seq-blueprint-close');
+    const blueprintCopy = playerEl.querySelector('#seq-blueprint-copy');
+    const blueprintLoad = playerEl.querySelector('#seq-blueprint-load');
 
     const audio = AudioMod.createEngine(visCanvas);
 
@@ -244,8 +250,6 @@
       if (scrollViewport) scrollViewport.scrollLeft = 0;
       if (statusEl) statusEl.textContent = '■ STOPPED';
     }
-
-    window.stopMusicPlayback = stopPlayback;
 
     // --- Grid & Ruler Rendering ---
     function renderRuler() {
@@ -581,13 +585,13 @@
     }
 
     function setupEventListeners() {
-      const btnPlay = document.getElementById('music-play');
-      const btnPause = document.getElementById('music-pause');
-      const btnStop = document.getElementById('music-stop');
+      const btnPlay = playerEl.querySelector('#music-play');
+      const btnPause = playerEl.querySelector('#music-pause');
+      const btnStop = playerEl.querySelector('#music-stop');
 
-      if (btnPlay) btnPlay.addEventListener('click', startPlayback);
-      if (btnPause) btnPause.addEventListener('click', pausePlayback);
-      if (btnStop) btnStop.addEventListener('click', stopPlayback);
+      if (btnPlay) btnPlay.addEventListener('click', startPlayback, listenerOpts);
+      if (btnPause) btnPause.addEventListener('click', pausePlayback, listenerOpts);
+      if (btnStop) btnStop.addEventListener('click', stopPlayback, listenerOpts);
 
       if (loopToggle) {
         loopToggle.addEventListener('click', function () {
@@ -596,7 +600,7 @@
           loopToggle.classList.toggle('active', isLooping);
           loopToggle.setAttribute('aria-pressed', isLooping ? 'true' : 'false');
           saveState();
-        });
+        }, listenerOpts);
       }
 
       if (bpmSlider) {
@@ -608,7 +612,7 @@
             if (bpmVal) bpmVal.textContent = String(bpm);
             saveState();
           }
-        });
+        }, listenerOpts);
       }
 
       if (volSlider) {
@@ -617,7 +621,7 @@
           if (Number.isFinite(parsed)) {
             audio.setMasterVolume(Math.max(0, Math.min(1, parsed / 100)));
           }
-        });
+        }, listenerOpts);
       }
 
       if (gridEl) {
@@ -626,11 +630,11 @@
           if (cell && gridEl.contains(cell)) {
             onCellClick(cell);
           }
-        });
+        }, listenerOpts);
       }
 
-      if (btnAddBar) btnAddBar.addEventListener('click', function () { setBarCount(state.bars + 1); });
-      if (btnDelBar) btnDelBar.addEventListener('click', function () { setBarCount(state.bars - 1); });
+      if (btnAddBar) btnAddBar.addEventListener('click', function () { setBarCount(state.bars + 1); }, listenerOpts);
+      if (btnDelBar) btnDelBar.addEventListener('click', function () { setBarCount(state.bars - 1); }, listenerOpts);
 
       if (btnClear) {
         btnClear.addEventListener('click', function () {
@@ -640,11 +644,11 @@
           renderGrid();
           saveState();
           if (statusEl) statusEl.textContent = '⌧ CLEARED STEPS IN ' + currentTrack.name;
-        });
+        }, listenerOpts);
       }
 
-      if (btnAddTrack) btnAddTrack.addEventListener('click', addTrack);
-      if (btnDelTrack) btnDelTrack.addEventListener('click', removeTrack);
+      if (btnAddTrack) btnAddTrack.addEventListener('click', addTrack, listenerOpts);
+      if (btnDelTrack) btnDelTrack.addEventListener('click', removeTrack, listenerOpts);
 
       if (trackTabs) {
         trackTabs.addEventListener('click', function (e) {
@@ -653,7 +657,7 @@
             const idx = parseInt(tab.getAttribute('data-track-idx'), 10);
             switchActiveTrack(idx);
           }
-        });
+        }, listenerOpts);
       }
 
       if (instSelect) {
@@ -663,7 +667,7 @@
             t.instrument = e.target.value;
             saveState();
           }
-        });
+        }, listenerOpts);
       }
 
       if (octaveSelect) {
@@ -674,7 +678,7 @@
             t.octave = oct;
             saveState();
           }
-        });
+        }, listenerOpts);
       }
 
       if (btnMute) {
@@ -685,7 +689,7 @@
           btnMute.classList.toggle('active', t.muted);
           btnMute.setAttribute('aria-pressed', t.muted ? 'true' : 'false');
           saveState();
-        });
+        }, listenerOpts);
       }
 
       if (btnSolo) {
@@ -696,11 +700,11 @@
           btnSolo.classList.toggle('active', t.solo);
           btnSolo.setAttribute('aria-pressed', t.solo ? 'true' : 'false');
           saveState();
-        });
+        }, listenerOpts);
       }
 
-      if (btnBlueprint) btnBlueprint.addEventListener('click', openBlueprintDrawer);
-      if (blueprintClose) blueprintClose.addEventListener('click', closeBlueprintDrawer);
+      if (btnBlueprint) btnBlueprint.addEventListener('click', openBlueprintDrawer, listenerOpts);
+      if (blueprintClose) blueprintClose.addEventListener('click', closeBlueprintDrawer, listenerOpts);
 
       if (blueprintCopy) {
         blueprintCopy.addEventListener('click', function () {
@@ -714,7 +718,7 @@
               }, 1500);
             }).catch(function () {});
           }
-        });
+        }, listenerOpts);
       }
 
       if (blueprintLoad) {
@@ -727,20 +731,19 @@
           } catch (err) {
             alert('Error loading blueprint: ' + err.message);
           }
-        });
+        }, listenerOpts);
       }
 
       window.addEventListener('keydown', function (e) {
         if (e.code !== 'Space') return;
-        const playerPanel = document.getElementById('music-player');
-        if (!playerPanel || playerPanel.classList.contains('window-closed') || playerPanel.classList.contains('window-minimized')) {
+        if (playerEl.classList.contains('window-closed') || playerEl.classList.contains('window-minimized')) {
           return;
         }
-        if (document.body && document.body.classList.contains('mode-desktop') && !playerPanel.classList.contains('window-focused')) {
+        if (document.body && document.body.classList.contains('mode-desktop') && !playerEl.classList.contains('window-focused')) {
           return;
         }
         const target = e.target;
-        if (target === document.body || (target && target.closest && target.closest('#music-player'))) {
+        if (target === document.body || (target && target.closest && playerEl.contains(target))) {
           const tag = target && target.tagName;
           if (tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT' && tag !== 'BUTTON') {
             e.preventDefault();
@@ -751,7 +754,7 @@
             }
           }
         }
-      });
+      }, listenerOpts);
     }
 
     setupEventListeners();
@@ -771,11 +774,46 @@
     renderRuler();
     updateTrackControlsUI();
     audio.stopVisualizer();
+
+    function cleanup() {
+      stopPlayback();
+      if (controller) {
+        controller.abort();
+      }
+      if (activeMusicInstance === instance) {
+        activeMusicInstance = null;
+      }
+    }
+
+    const instance = {
+      pause: stopPlayback,
+      resume: function () {},
+      stop: stopPlayback,
+      unmount: cleanup
+    };
+
+    activeMusicInstance = instance;
+    return instance;
   }
 
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', init);
+  window.stopMusicPlayback = function () {
+    const inst = (window.SiteComponents && window.SiteComponents.getInstance('music-player')) || activeMusicInstance;
+    if (inst && typeof inst.stop === 'function') {
+      inst.stop();
+    }
+  };
+
+  if (window.SiteComponents) {
+    window.SiteComponents.register('music-player', mountMusicPlayer);
   } else {
-    init();
+    const bootFallback = function () {
+      const el = document.getElementById('music-player');
+      if (el) mountMusicPlayer(el);
+    };
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', bootFallback);
+    } else {
+      bootFallback();
+    }
   }
 })();

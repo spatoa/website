@@ -6,25 +6,23 @@
   DESCRIPTION: Right-column telemetry box embedding the status diagnostics meters.
   ==============================================================
 #}
-<section class="panel" id="system-status">
-  <div class="panel-header">{{ config.extra.strings.header_status | default(value="★ Operator Status & Log ★") }}</div>
-  <div class="panel-body">
-    {% include "partials/status_diagnostics.html" %}
+{% set header_title = config.extra.strings.header_status | default(value="★ Operator Status & Log ★") %}
+{% <portal_panel id="system-status" header={header_title}> %}
+  {% include "partials/status_diagnostics.html" %}
 
-    <!-- Integrated Personal Visit Counter -->
-    <div class="status-divider"></div>
-    <div class="status-counter-section text-center">
-      <div class="counter-label">{{ config.extra.strings.counter_label | default(value="YOUR VISIT COUNT:") }}</div>
-      <div class="counter-box" id="counter-box" role="status" aria-label="Visit count: 1">
-        <span class="counter-digit" aria-hidden="true">0</span>
-        <span class="counter-digit" aria-hidden="true">0</span>
-        <span class="counter-digit" aria-hidden="true">0</span>
-        <span class="counter-digit" aria-hidden="true">0</span>
-        <span class="counter-digit" aria-hidden="true">0</span>
-        <span class="counter-digit" aria-hidden="true">0</span>
-        <span class="counter-digit" aria-hidden="true">1</span>
-      </div>
-      <div class="counter-subtext" id="counter-subtext">Logging user session...</div>
+  <!-- Integrated Personal Visit Counter -->
+  <div class="status-divider"></div>
+  <div class="status-counter-section text-center">
+    <div class="counter-label">{{ config.extra.strings.counter_label | default(value="YOUR VISIT COUNT:") }}</div>
+    <div class="counter-box" id="counter-box" role="status" aria-label="Visit count: 1">
+      <span class="counter-digit" aria-hidden="true">0</span>
+      <span class="counter-digit" aria-hidden="true">0</span>
+      <span class="counter-digit" aria-hidden="true">0</span>
+      <span class="counter-digit" aria-hidden="true">0</span>
+      <span class="counter-digit" aria-hidden="true">0</span>
+      <span class="counter-digit" aria-hidden="true">0</span>
+      <span class="counter-digit" aria-hidden="true">1</span>
     </div>
+    <div class="counter-subtext" id="counter-subtext">Logging user session...</div>
   </div>
-</section>
+{% </portal_panel> %}

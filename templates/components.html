@@ -1,3 +1,40 @@
 {% component center() %}
 <p class="center-text">{{ body | markdown(inline=true) | safe }}</p>
 {% endcomponent center %}
+
+{% component portal_panel(id, header, extra_class="", body_class="", component="") %}
+<section class="panel{% if extra_class %} {{ extra_class }}{% endif %}" id="{{ id }}"{% if component %} data-component="{{ component }}" data-component-mode="portal"{% endif %}>
+  <div class="panel-header">{{ header | safe }}</div>
+  <div class="panel-body{% if body_class %} {{ body_class }}{% endif %}">
+    {{ body | safe }}
+  </div>
+</section>
+{% endcomponent portal_panel %}
+
+{% component desktop_window(id, title, icon, header, x=120, y=60, extra_class="", body_class="", component="", closed=false, custom_chrome=false, min_btn_id="", close_btn_id="") %}
+<section class="panel desktop-window{% if closed %} window-closed{% endif %}{% if extra_class %} {{ extra_class }}{% endif %}" id="{{ id }}"
+         data-app-id="{{ id }}"
+         data-app-title="{{ title }}"
+         data-app-icon="{{ icon }}"
+         data-default-x="{{ x }}"
+         data-default-y="{{ y }}"{% if component %}
+         data-component="{{ component }}"
+         data-component-mode="desktop"{% endif %}>
+  {% if custom_chrome %}
+  <div class="panel-header">
+    <div class="panel-header-title">
+      <span class="win-icon" aria-hidden="true">{{ icon }}</span> {{ header | safe }}
+    </div>
+    <div class="window-controls">
+      <button type="button" class="window-btn"{% if min_btn_id %} id="{{ min_btn_id }}"{% endif %} title="Minimize" aria-label="Minimize {{ title }}">_</button>
+      <button type="button" class="window-btn"{% if close_btn_id %} id="{{ close_btn_id }}"{% endif %} title="Close" aria-label="Close {{ title }}">&#10005;</button>
+    </div>
+  </div>
+  {% else %}
+  <div class="panel-header">{{ header | safe }}</div>
+  {% endif %}
+  <div class="panel-body{% if body_class %} {{ body_class }}{% endif %}">
+    {{ body | safe }}
+  </div>
+</section>
+{% endcomponent desktop_window %}

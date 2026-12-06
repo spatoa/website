@@ -7,6 +7,7 @@
  *
  * @dependencies
  * - window.SiteStorage (static/js/storage-utils.js)
+ * - window.SiteComponents (static/js/component-host.js)
  * - window.DesktopShellUI (static/js/desktop/shell-ui.js)
  * - window.DesktopBlogReader (static/js/desktop/blog-reader.js)
  * - window.DesktopFileExplorer (static/js/desktop/file-explorer.js)
@@ -126,6 +127,12 @@
   }
 
   function pauseGamePlayer() {
+    if (window.SiteComponents) {
+      const panel = document.getElementById('interactive-element');
+      if (panel && window.SiteComponents.pause(panel)) {
+        return;
+      }
+    }
     if (window.GameEngine) {
       const inst = window.GameEngine.getActiveInstance('#wasm-canvas');
       if (inst && typeof inst.pause === 'function') {
@@ -140,6 +147,15 @@
   function startGamePlayer() {
     if (DesktopOS._golfInstance && typeof DesktopOS._golfInstance.pause === 'function') {
       DesktopOS._golfInstance.pause();
+    }
+    if (window.SiteComponents) {
+      const panel = document.getElementById('interactive-element');
+      if (panel && panel.hasAttribute('data-component')) {
+        window.SiteComponents.mount(panel);
+        if (window.SiteComponents.resume(panel)) {
+          return;
+        }
+      }
     }
     if (window.GameEngine) {
       const activeId = window.GameEngine.getActiveCartridgeId('#wasm-canvas');
@@ -241,8 +257,6 @@
 
       if (app && typeof app.onOpen === 'function') {
         app.onOpen();
-      } else if (appId === 'interactive-element') {
-        startGamePlayer();
       } else if (appId === 'desert-golfing-window') {
         // Ensure Game_Player.exe doesn't also run Desert Golfing in the background
         if (window.GameEngine && window.GameEngine.getActiveCartridgeId('#wasm-canvas') === 'desert-golfing') {
@@ -257,6 +271,14 @@
         if (DesktopOS._golfInstance) {
           DesktopOS._golfInstance.start();
         }
+      } else if (window.SiteComponents && panel.hasAttribute('data-component')) {
+        if (appId === 'interactive-element' && DesktopOS._golfInstance && typeof DesktopOS._golfInstance.pause === 'function') {
+          DesktopOS._golfInstance.pause();
+        }
+        window.SiteComponents.mount(panel);
+        window.SiteComponents.resume(panel);
+      } else if (appId === 'interactive-element') {
+        startGamePlayer();
       }
     },
 
@@ -300,7 +322,9 @@
         taskBtn.setAttribute('aria-selected', 'false');
       }
 
-      if (appId === 'interactive-element') {
+      if (window.SiteComponents && panel.hasAttribute('data-component')) {
+        window.SiteComponents.pause(panel);
+      } else if (appId === 'interactive-element') {
         pauseGamePlayer();
       }
       if (appId === 'desert-golfing-window' && DesktopOS._golfInstance) {
@@ -324,17 +348,18 @@
 
       if (app && typeof app.onClose === 'function') {
         app.onClose();
+      } else if (appId === 'desert-golfing-window' && DesktopOS._golfInstance) {
+        if (typeof DesktopOS._golfInstance.destroy === 'function') {
+          DesktopOS._golfInstance.destroy();
+        } else {
+          DesktopOS._golfInstance.pause();
+        }
+        DesktopOS._golfInstance = null;
+      } else if (window.SiteComponents && panel.hasAttribute('data-component')) {
+        window.SiteComponents.pause(panel);
       } else {
         if (appId === 'interactive-element') {
           pauseGamePlayer();
-        }
-        if (appId === 'desert-golfing-window' && DesktopOS._golfInstance) {
-          if (typeof DesktopOS._golfInstance.destroy === 'function') {
-            DesktopOS._golfInstance.destroy();
-          } else {
-            DesktopOS._golfInstance.pause();
-          }
-          DesktopOS._golfInstance = null;
         }
         if (appId === 'music-player' && typeof window.stopMusicPlayback === 'function') {
           window.stopMusicPlayback();
@@ -618,6 +643,16 @@
         if (panel.classList.contains('window-minimized')) {
           panel.classList.remove('window-minimized');
           DesktopOS.focusApp(appId);
+          if (window.SiteComponents && panel.hasAttribute('data-component')) {
+            if (appId === 'interactive-element' && DesktopOS._golfInstance && typeof DesktopOS._golfInstance.pause === 'function') {
+              DesktopOS._golfInstance.pause();
+            }
+            window.SiteComponents.resume(panel);
+          } else if (appId === 'interactive-element') {
+            startGamePlayer();
+          } else if (appId === 'desert-golfing-window' && DesktopOS._golfInstance) {
+            DesktopOS._golfInstance.start();
+          }
         } else if (panel.classList.contains('window-focused')) {
           DesktopOS.minimizeApp(appId);
         } else {
@@ -857,6 +892,11 @@
         clockIntervalId = null;
       }
 
+      if (window.SiteComponents) {
+        document.querySelectorAll('.desktop-windows-layer .panel[data-component]').forEach(function (panel) {
+          window.SiteComponents.pause(panel);
+        });
+      }
       pauseGamePlayer();
       if (DesktopOS._golfInstance) {
         if (typeof DesktopOS._golfInstance.destroy === 'function') {

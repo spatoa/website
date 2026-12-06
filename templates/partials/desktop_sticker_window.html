@@ -6,35 +6,18 @@
   DESCRIPTION: Desktop sticker album window embedding the sticker palette for wallpaper decorating.
   ==============================================================
 #}
-<section class="panel desktop-window desktop-win-stickers" id="sticker-album-window"
-         data-app-id="sticker-album-window"
-         data-app-title="Sticker_Album.exe"
-         data-app-icon="★"
-         data-default-x="300"
-         data-default-y="150">
-  <div class="panel-header">
-    <div class="panel-header-title">
-      <span class="win-icon" aria-hidden="true">&#9733;</span> Sticker_Album.exe &bull; Bling &amp; Badges
-    </div>
-    <div class="window-controls">
-      <button type="button" class="window-btn" id="sticker-win-min-btn" title="Minimize" aria-label="Minimize Sticker_Album.exe">_</button>
-      <button type="button" class="window-btn" id="sticker-win-close-btn" title="Close" aria-label="Close Sticker_Album.exe">&#10005;</button>
+{% <desktop_window id="sticker-album-window" title="Sticker_Album.exe" icon="★" header="Sticker_Album.exe &bull; Bling &amp; Badges" x={300} y={150} extra_class="desktop-win-stickers" body_class="desktop-window-sm" custom_chrome={true} min_btn_id="sticker-win-min-btn" close_btn_id="sticker-win-close-btn"> %}
+  <div class="sticker-drawer-title sticker-drawer-title--spaced">
+    DRAG STICKERS ONTO THE DESKTOP WALLPAPER
+  </div>
+  <div class="sticker-palette sticker-palette--desktop" id="desktop-sticker-palette">
+    {% include "partials/sticker_palette.html" %}
+  </div>
+  <div class="sticker-drawer-actions sticker-drawer-actions--spaced">
+    <span class="sticker-hint">Saved to Desktop OS profile</span>
+    <div class="sticker-actions-btns">
+      <button type="button" id="desktop-sticker-motion-btn" class="retro-btn retro-btn-sm" title="Toggle desktop sticker floating motion" aria-pressed="true">Motion: ON</button>
+      <button type="button" id="desktop-sticker-clear-btn" class="retro-btn retro-btn-sm">Clear Desktop</button>
     </div>
   </div>
-
-  <div class="panel-body desktop-window-sm">
-    <div class="sticker-drawer-title sticker-drawer-title--spaced">
-      DRAG STICKERS ONTO THE DESKTOP WALLPAPER
-    </div>
-    <div class="sticker-palette sticker-palette--desktop" id="desktop-sticker-palette">
-      {% include "partials/sticker_palette.html" %}
-    </div>
-    <div class="sticker-drawer-actions sticker-drawer-actions--spaced">
-      <span class="sticker-hint">Saved to Desktop OS profile</span>
-      <div class="sticker-actions-btns">
-        <button type="button" id="desktop-sticker-motion-btn" class="retro-btn retro-btn-sm" title="Toggle desktop sticker floating motion" aria-pressed="true">Motion: ON</button>
-        <button type="button" id="desktop-sticker-clear-btn" class="retro-btn retro-btn-sm">Clear Desktop</button>
-      </div>
-    </div>
-  </div>
-</section>
+{% </desktop_window> %}

@@ -1,0 +1,138 @@
+{#
+  ==============================================================
+  COMPONENT BODY: templates/partials/components/winamp_body.html
+  COMPONENT: music-player
+  DESCRIPTION: Shell-agnostic body for the Winamp-style 12-note chiptune step sequencer.
+  ==============================================================
+#}
+<!-- Mini Spectrum Visualizer Canvas -->
+<div class="winamp-vis-container">
+  <canvas id="winamp-visualizer" width="360" height="36" role="img" aria-label="Audio spectrum equalizer visualizer"></canvas>
+</div>
+
+<!-- Master Transport & Playback Controls -->
+<div class="winamp-controls">
+  <div class="winamp-btns" role="group" aria-label="Audio playback controls">
+    <button type="button" class="retro-btn winamp-btn" id="music-play" title="Play (Space)" aria-label="Play">&#9658;</button>
+    <button type="button" class="retro-btn winamp-btn" id="music-pause" title="Pause" aria-label="Pause">&#10074;&#10074;</button>
+    <button type="button" class="retro-btn winamp-btn" id="music-stop" title="Stop" aria-label="Stop">&#9632;</button>
+    <button type="button" class="retro-btn winamp-btn seq-toggle-btn active" id="music-loop-toggle" title="Toggle Loop Mode (Default: ON)" aria-pressed="true" aria-label="Loop Mode">&#8635; LOOP</button>
+  </div>
+
+  <div class="winamp-tempo-box">
+    <label for="music-bpm-slider" class="seq-label">BPM:</label>
+    <input type="range" id="music-bpm-slider" min="60" max="220" value="130" class="retro-slider seq-bpm-slider" aria-label="Tempo BPM">
+    <span id="music-bpm-val" class="seq-val-badge">130</span>
+  </div>
+
+  <div class="winamp-volume-box">
+    <label for="music-volume" class="vol-label">VOL:</label>
+    <input type="range" id="music-volume" min="0" max="100" value="65" class="retro-slider" aria-label="Master Volume">
+  </div>
+</div>
+
+<!-- Sequencer Pattern Toolbar (Bars, Blueprint, Clear) -->
+<div class="seq-toolbar">
+  <div class="seq-toolbar-group seq-bars-group">
+    <span class="seq-label">BARS:</span>
+    <button type="button" class="retro-btn seq-btn-mini" id="seq-del-bar" title="Remove Last Bar" aria-label="Remove Last Bar">- Bar</button>
+    <span id="seq-bar-count" class="seq-val-badge seq-bar-badge" aria-live="polite">2 / 16</span>
+    <button type="button" class="retro-btn seq-btn-mini" id="seq-add-bar" title="Add Bar (Up to 16 Bars)" aria-label="Add Bar">+ Bar</button>
+  </div>
+
+  <div class="seq-toolbar-group seq-actions-group">
+    <button type="button" class="retro-btn seq-btn-mini" id="seq-btn-clear" title="Clear All Steps in Active Track" aria-label="Clear Pattern">&#x2327; Clear</button>
+    <button type="button" class="retro-btn seq-btn-mini" id="seq-btn-blueprint" title="Export or Import Blueprint String" aria-label="Blueprint">&#x1F5CE; Blueprint</button>
+  </div>
+</div>
+
+<!-- Track Layer Tabs & Add/Remove Controls -->
+<div class="seq-track-bar">
+  <div class="seq-track-tabs" id="seq-track-tabs" role="tablist" aria-label="Sequencer Tracks">
+    <button type="button" role="tab" class="seq-tab active" data-track-idx="0" id="seq-tab-0" aria-selected="true" aria-controls="seq-matrix-viewport">
+      <span class="seq-tab-indicator">&#9658;</span> Track 1
+    </button>
+  </div>
+  <div class="seq-track-btn-group" role="group" aria-label="Track Add and Remove Controls">
+    <button type="button" class="retro-btn seq-btn-mini" id="seq-del-track" title="Remove Active Track (Min 1 Track)" aria-label="Remove Track" disabled>- Track</button>
+    <button type="button" class="retro-btn seq-btn-mini" id="seq-add-track" title="Add Track (Up to 4 Tracks)" aria-label="Add Track">+ Track</button>
+  </div>
+</div>
+
+<!-- Active Track Controls (Instrument, Octave, Mute, Solo) -->
+<div class="seq-track-controls" id="seq-track-controls">
+  <div class="seq-track-ctrl-group">
+    <label for="seq-inst-select" class="seq-label">INST:</label>
+    <select id="seq-inst-select" class="retro-select seq-select" aria-label="Selected Track Instrument">
+      <option value="square">Pulse/Square Lead (8-Bit)</option>
+      <option value="triangle">Triangle Bass (NES)</option>
+      <option value="sawtooth">Sawtooth Synth (Buzz)</option>
+      <option value="bell">Sine Bell / Electric Piano</option>
+      <option value="noise">8-Bit Noise Percussion</option>
+    </select>
+  </div>
+
+  <div class="seq-track-ctrl-group">
+    <label for="seq-octave-select" class="seq-label">OCT:</label>
+    <select id="seq-octave-select" class="retro-select seq-select seq-octave-select" aria-label="Octave Pitch">
+      <option value="3">Octave 3 (Low)</option>
+      <option value="4" selected>Octave 4 (Mid)</option>
+      <option value="5">Octave 5 (High)</option>
+    </select>
+  </div>
+
+  <div class="seq-track-ctrl-group">
+    <button type="button" class="retro-btn seq-btn-mini seq-btn-mute" id="seq-track-mute" title="Mute Active Track" aria-pressed="false">MUTE</button>
+    <button type="button" class="retro-btn seq-btn-mini seq-btn-solo" id="seq-track-solo" title="Solo Active Track" aria-pressed="false">SOLO</button>
+  </div>
+</div>
+
+<!-- 12-Note Sequencer Matrix Viewport (Sticky Piano Keys + Horizontally Scrollable Grid) -->
+<div class="seq-matrix-wrapper" id="seq-matrix-viewport">
+  <!-- Sticky 12-Note Piano Roll Keys (Top B down to Bottom C) -->
+  <div class="seq-piano-col" id="seq-piano-keys" aria-label="12-Note Chromatic Piano Roll">
+    <div class="seq-key-header">&sect; Note</div>
+    <div class="seq-piano-key key-white" data-pitch="B" title="Note B">B</div>
+    <div class="seq-piano-key key-black" data-pitch="A#" title="Note A#">A#</div>
+    <div class="seq-piano-key key-white" data-pitch="A" title="Note A">A</div>
+    <div class="seq-piano-key key-black" data-pitch="G#" title="Note G#">G#</div>
+    <div class="seq-piano-key key-white" data-pitch="G" title="Note G">G</div>
+    <div class="seq-piano-key key-black" data-pitch="F#" title="Note F#">F#</div>
+    <div class="seq-piano-key key-white" data-pitch="F" title="Note F">F</div>
+    <div class="seq-piano-key key-white" data-pitch="E" title="Note E">E</div>
+    <div class="seq-piano-key key-black" data-pitch="D#" title="Note D#">D#</div>
+    <div class="seq-piano-key key-white" data-pitch="D" title="Note D">D</div>
+    <div class="seq-piano-key key-black" data-pitch="C#" title="Note C#">C#</div>
+    <div class="seq-piano-key key-white key-root" data-pitch="C" title="Note C (Root)">C</div>
+  </div>
+
+  <!-- Horizontally Scrollable Step Grid with Auto-Follow Playhead -->
+  <div class="seq-scroll-viewport" id="seq-scroll-viewport" tabindex="0" aria-label="Step sequencer timeline. Horizontally scrollable.">
+    <!-- Ruler displaying Bars and Beats -->
+    <div class="seq-ruler" id="seq-ruler" aria-hidden="true"></div>
+
+    <!-- 12-Row Step Button Matrix (Rendered Dynamically by JS Engine) -->
+    <div class="seq-grid" id="seq-grid" role="grid" aria-label="Step Sequencer Notes Grid"></div>
+  </div>
+</div>
+
+<!-- Blueprint Import / Export Drawer Modal (Hidden by Default) -->
+<div class="seq-io-drawer" id="seq-blueprint-drawer" hidden aria-hidden="true">
+  <div class="seq-io-header">
+    <span class="seq-io-title">&#x1F5CE; Sequencer Blueprint String</span>
+    <button type="button" class="retro-btn seq-btn-mini" id="seq-blueprint-close" aria-label="Close Modal">&#x2715;</button>
+  </div>
+  <div class="seq-io-body">
+    <label for="seq-blueprint-input" class="seq-label">Blueprint String:</label>
+    <textarea id="seq-blueprint-input" class="retro-textarea seq-io-textarea" rows="2" spellcheck="false" placeholder="Paste blueprint string here..."></textarea>
+    <div class="seq-io-actions">
+      <button type="button" class="retro-btn seq-btn" id="seq-blueprint-copy">&#x2398; Copy String</button>
+      <button type="button" class="retro-btn seq-btn seq-btn-primary" id="seq-blueprint-load">&darr; Import String</button>
+    </div>
+  </div>
+</div>
+
+<!-- Playback Status Note -->
+<div class="winamp-status-note">
+  <span id="music-status-txt" aria-live="polite">&#9658; READY &bull; CLICK PLAY OR PRESS SPACE TO START</span>
+</div>

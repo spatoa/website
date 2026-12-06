@@ -6,6 +6,7 @@
  *
  * @dependencies
  * - window.SiteStorage (static/js/storage-utils.js)
+ * - window.SiteComponents (static/js/component-host.js)
  *
  * @exports
  * - window.GameEngine
@@ -223,18 +224,24 @@
       return null;
     },
 
-    initPortalHost: function () {
-      if (portalHostInitialized) return;
-      const canvas = document.getElementById('wasm-canvas');
-      if (!canvas) return;
-      portalHostInitialized = true;
+    /**
+     * Initializes a scoped game-player host inside rootEl (or document).
+     */
+    mountHost: function (rootEl, ctx) {
+      const scope = rootEl || document;
+      const canvas = scope.querySelector('#wasm-canvas') || document.getElementById('wasm-canvas');
+      if (!canvas) return null;
 
-      const titleEl = document.getElementById('cartridge-active-title');
-      const iconEl = document.getElementById('cartridge-active-icon');
-      const swapBtn = document.getElementById('btn-swap-cartridge');
-      const modeEl = document.getElementById('canvas-mode');
-      const starfieldControls = document.getElementById('arcade-controls-starfield');
-      const instructionsEl = document.getElementById('canvas-instructions');
+      const controller = typeof AbortController === 'function' ? new AbortController() : null;
+      const listenerOpts = controller ? { signal: controller.signal } : undefined;
+      const mode = (ctx && ctx.mode) || (document.body && document.body.classList.contains('desktop-os-page') ? 'desktop' : 'portal');
+
+      const titleEl = scope.querySelector('#cartridge-active-title');
+      const iconEl = scope.querySelector('#cartridge-active-icon');
+      const swapBtn = scope.querySelector('#btn-swap-cartridge');
+      const modeEl = scope.querySelector('#canvas-mode');
+      const starfieldControls = scope.querySelector('#arcade-controls-starfield');
+      const instructionsEl = scope.querySelector('#canvas-instructions');
 
       function updateHostChrome(cartridgeId) {
         const cartridge = GameEngine.getCartridge(cartridgeId);
@@ -263,34 +270,91 @@
         if (e.detail && e.detail.canvas === canvas) {
           updateHostChrome(e.detail.cartridgeId);
         }
-      });
+      }, listenerOpts);
 
       if (swapBtn) {
-        swapBtn.onclick = function () {
+        swapBtn.addEventListener('click', function () {
           const newId = GameEngine.cycleNextCartridge(canvas);
           if (newId) {
             updateHostChrome(newId);
           }
-        };
+        }, listenerOpts);
       }
 
-      function tryAutoMount() {
-        // In Desktop OS mode, DesktopOS mounts #wasm-canvas lazily when Game_Player.exe opens
-        const isDesktop = document.body && document.body.classList.contains('desktop-os-page');
-        if (isDesktop) {
+      function pauseHost() {
+        const inst = GameEngine.getActiveInstance(canvas);
+        if (inst && typeof inst.pause === 'function') {
+          inst.pause();
+        }
+        if (typeof window.stopScreensaver === 'function') {
+          window.stopScreensaver();
+        }
+      }
+
+      function resumeHost() {
+        const activeId = GameEngine.getActiveCartridgeId(canvas);
+        if (activeId) {
+          const inst = GameEngine.getActiveInstance(canvas);
+          if (inst && typeof inst.start === 'function') {
+            inst.start();
+            return;
+          }
+        }
+        const preferred = mode === 'desktop' ? 'starfield-screensaver' : undefined;
+        if (GameEngine.ensurePortalMounted(preferred)) {
           return;
         }
-        GameEngine.ensurePortalMounted();
+        if (typeof window.startScreensaver === 'function') {
+          window.startScreensaver();
+        }
       }
 
-      tryAutoMount();
-      window.addEventListener('cartridgeRegistered', tryAutoMount);
+      if (mode !== 'desktop') {
+        const tryAutoMount = function () {
+          GameEngine.ensurePortalMounted();
+        };
+        tryAutoMount();
+        window.addEventListener('cartridgeRegistered', tryAutoMount, listenerOpts);
+      }
+
+      return {
+        canvas: canvas,
+        pause: pauseHost,
+        resume: resumeHost,
+        unmount: function () {
+          pauseHost();
+          GameEngine.unmountCartridge(canvas);
+          if (controller) {
+            controller.abort();
+          }
+          portalHostInitialized = false;
+        }
+      };
+    },
+
+    initPortalHost: function () {
+      if (portalHostInitialized) return;
+      const rootEl = document.getElementById('interactive-element');
+      if (window.SiteComponents && rootEl && rootEl.hasAttribute('data-component')) {
+        portalHostInitialized = true;
+        window.SiteComponents.mount(rootEl);
+        return;
+      }
+      const canvas = document.getElementById('wasm-canvas');
+      if (!canvas) return;
+      portalHostInitialized = true;
+      this.mountHost(rootEl || document);
     }
   };
 
   window.GameEngine = GameEngine;
 
-  if (document.readyState === 'loading') {
+  if (window.SiteComponents) {
+    window.SiteComponents.register('game-player', function (rootEl, ctx) {
+      portalHostInitialized = true;
+      return GameEngine.mountHost(rootEl, ctx);
+    });
+  } else if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', function () {
       GameEngine.initPortalHost();
     });

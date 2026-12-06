@@ -6,43 +6,13 @@
   DESCRIPTION: Interactive Game Cartridge Player window running Desert Golfing, Starfield Screensaver, or other cartridges.
   ==============================================================
 #}
-<!-- Interactive Client-Side Element: Game Player -->
-<section class="panel desktop-window" id="interactive-element"
-         data-app-id="interactive-element"
-         data-app-title="Game_Player.exe"
-         data-app-icon="★"
-         data-default-x="530"
-         data-default-y="350">
-  <div class="panel-header">{{ config.extra.strings.header_game | default(value="★ Interactive Canvas ★") }}</div>
-  <div class="panel-body">
-    <!-- Retro Cartridge Slot Bar -->
-    <div class="cartridge-slot-bar" role="toolbar" aria-label="Game cartridge selector">
-      <div class="cartridge-info">
-        <span class="wingdings cartridge-slot-icon" id="cartridge-active-icon" aria-hidden="true">⚑</span>
-        <span class="cartridge-slot-label">CARTRIDGE:</span>
-        <strong id="cartridge-active-title" class="cartridge-title">Desert Golfing</strong>
-      </div>
-      <button type="button" class="retro-btn btn-swap-cartridge" id="btn-swap-cartridge" title="Cycle to next game cartridge" aria-label="Swap game cartridge">
-        <span class="wingdings" aria-hidden="true">⚄</span> Swap Game
-      </button>
-    </div>
-
-    <div class="game-viewport-wrap">
-      <canvas id="wasm-canvas" width="380" height="200" role="img" aria-label="Interactive Game Player Canvas"></canvas>
-      <div class="canvas-overlay-notice" id="canvas-instructions">Pull back to set angle and power &bull; Release to shoot &bull; Endless sand dunes</div>
-    </div>
-    <div class="win-statusbar">
-      <span id="canvas-status" aria-live="off">STATUS: RUNNING</span>
-      <span id="canvas-mode">MODE: DESERT GOLFING</span>
-    </div>
-
-    <div class="arcade-controls" id="arcade-controls-starfield" role="group" aria-label="Simulation controls">
-      <button type="button" class="retro-btn" id="btn-warp" aria-label="Cycle warp speed">Hyperdrive Speed</button>
-      <button type="button" class="retro-btn" id="btn-toggle" aria-pressed="false" aria-label="Pause or play simulation">Pause / Play</button>
-      <button type="button" class="retro-btn" id="btn-theme" aria-label="Cycle starfield color palette">Toggle Color</button>
-    </div>
-    <div class="wasm-notice">
-      <span class="wingdings" aria-hidden="true">⚙</span> <em>Modular Game Engine &bull; Endless local storage persistence</em>
-    </div>
-  </div>
-</section>
+{% set header_title = config.extra.strings.header_game | default(value="★ Interactive Canvas ★") %}
+{% if is_desktop_os is defined and is_desktop_os %}
+{% <desktop_window id="interactive-element" title="Game_Player.exe" icon="★" header={header_title} x={530} y={350} component="game-player"> %}
+  {% include "partials/components/game_player_body.html" %}
+{% </desktop_window> %}
+{% else %}
+{% <portal_panel id="interactive-element" header={header_title} component="game-player"> %}
+  {% include "partials/components/game_player_body.html" %}
+{% </portal_panel> %}
+{% endif %}
