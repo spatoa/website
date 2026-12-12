@@ -1,0 +1,10 @@
+[Unit]
+Description=Watch /opt/website/repo for commits and rebuild site
+
+[Path]
+PathChanged=/opt/website/repo/.git/logs/HEAD
+PathChanged=/opt/website/repo/.git/refs/heads/main
+Unit=website-build.service
+
+[Install]
+WantedBy=multi-user.target

@@ -1,4 +1,4 @@
-# Local Verification, Testing & Alpine Deployment
+# Local Verification, Testing & AlmaLinux Deployment
 
 ---
 
@@ -31,77 +31,81 @@ Per `AGENTS.md`, automated browser checks must **only** invoke `/run/current-sys
 
 ---
 
-## 3. Alpine Linux Deployment Meta Script (`scripts/deploy-alpine.sh`)
+## 3. AlmaLinux Deployment (Podman Quadlets + Existing Caddy Container)
 
-`scripts/deploy-alpine.sh` is an idempotent POSIX shell script (`#!/bin/sh`, `set -eu`) that provisions a fresh Alpine Linux host from a Git repository using native `apk` packages.
+The production host runs **AlmaLinux** with an already-running **Caddy** container serving static files from `/opt/website/live`. The deployment uses a self-updating two-stage **Podman Quadlet** pipeline:
 
-### Quick Start
+`website-sync.timer` (1-minute low-priority poll) → `website-sync.service` (`alpine/git` `pull --ff-only`) → if `HEAD` changes, `website-build.path` triggers → `website-build.service` (`zola build` into `/opt/website/staging` + `rsync` to `/opt/website/live/`).
 
-```sh
-# Interactive mode (prompts for settings and asks confirmation)
-sh scripts/deploy-alpine.sh
+### Host Directory Layout
 
-# Non-interactive mode (-y / --yes uses defaults + provided flags)
-sh scripts/deploy-alpine.sh -y \
-  --domain www.lachlans.world \
-  --repo https://git.lachlans.world/spatoa/website.git \
-  --branch main
+```text
+/opt/website/
+├── repo/       # Git repository working tree (synced from Forgejo and watched for commits)
+├── staging/    # Transient Zola build output (--output-dir /staging)
+└── live/       # Live static directory bind-mounted read-only (:ro,z) into Caddy
 ```
 
-### Supported Flags & Environment Variables
+Create the directories and ensure `podman` and `rsync` are installed:
 
-| Flag | Env Var | Default | Description |
-| :--- | :--- | :--- | :--- |
-| `-y`, `--yes` | `ASSUME_YES` | `false` | Skip interactive prompts/confirmation and use flags/defaults. |
-| `--domain <host>` | `DOMAIN` | *(prompted)* | Domain served by Caddy with automatic HTTPS. |
-| `--repo <url>` | `REPO_URL` | *(prompted)* | Git repository URL (HTTPS or `git@`/`ssh://`). |
-| `--branch <name>` | `BRANCH` | `main` | Git branch tracked for deploys and webhook filtering. |
-| `--web-root <path>` | `WEB_ROOT` | `/srv/website` | Root directory (`repo/`, `releases/`, `current/` symlink). |
-| `--user <name>` | `SITE_USER` | `sitebuild` | Unprivileged system user owning builds and the webhook daemon. |
-| `--webhook-port <port>` | `WEBHOOK_PORT` | `9000` | Localhost port for `webhook`. |
-| `--webhook-path <path>` | `WEBHOOK_PATH` | `/hooks` | HTTPS path prefix proxied by Caddy (`<WEBHOOK_PATH>/<HOOK_ID>`). |
-| `--hook-id <id>` | `HOOK_ID` | `deploy-site` | Hook identifier in `/etc/webhook/hooks.json`. |
-| `--webhook-secret <str>` | `WEBHOOK_SECRET` | *(auto-generated)* | Shared HMAC-SHA256 secret stored at `/etc/lachlan-site/webhook.secret` (`0600`). |
-| `--ssh-port <port>` | `SSH_PORT` | *(auto-detected or `22`)* | SSH port permitted in `/etc/nftables.nft` (active `$SSH_CONNECTION` port is also preserved). |
-| `--extra-tcp-ports <csv>` | `EXTRA_TCP_PORTS` | *(empty)* | Extra TCP ports to allow in `nftables` (e.g. `2222,8443`). |
-| `--extra-udp-ports <csv>` | `EXTRA_UDP_PORTS` | *(empty)* | Extra UDP ports to allow in `nftables` (e.g. `51820`). |
-| `--acme-email <email>` | `ACME_EMAIL` | *(empty)* | Optional ACME TLS registration/alert email for Caddy (`tls <email>`). |
-| `--upgrade-schedule <cron>` | `UPGRADE_SCHEDULE` | `0 4 * * *` | Cron expression for unattended `apk` upgrades. |
-| `--auto-reboot <true\|false>` | `AUTO_REBOOT` | `true` | Automatically reboot if a kernel upgrade requires it. |
-| `--dry-run` | `DRY_RUN` | `false` | Print actions without modifying the host. |
-
-### Host Artifacts & Services Created
-
-1. **Preflight Checks**: Verifies root UID, `/etc/alpine-release`, architecture, >=256MB free disk space, network reachability, and ensures the Alpine `community` repository is enabled in `/etc/apk/repositories`.
-2. **Native Packages**: Installs `git`, `zola`, `caddy`, `webhook`, `nftables`, `logrotate`, `chrony`, `ca-certificates`, `curl`, `openssl`, `util-linux-misc` (`flock`), and `openrc` (plus `openssh-client` when using an SSH repo URL).
-3. **Optional SSH Deploy Key**: For `git@` / `ssh://` URLs, generates `$WEB_ROOT/.ssh/id_ed25519`, populates `known_hosts` via `ssh-keyscan`, and (in interactive mode) pauses to let you add the public key to your Git host before cloning.
-4. **Atomic Deploy & Rollback Helpers**:
-   - `/usr/local/bin/lachlan-site-deploy`: Serialized via `flock` on `/var/lock/lachlan-site-deploy.lock`, fetches Git as `sitebuild`, runs `zola check` + `zola build`, atomically swaps `/srv/website/current`, and retains the latest 3 releases.
-   - `/usr/local/bin/lachlan-site-rollback`: Supports `--list` to view releases or `[release-name]` (defaults to previous release) for `flock`-serialized atomic rollback.
-5. **Native `webhook` Service (`/etc/webhook/hooks.json` + `/etc/init.d/lachlan-webhook`)**: Uses Alpine's `webhook` (`adnanh/webhook`) package bound to `127.0.0.1:<port>` with `-template` so the secret is read from `/etc/lachlan-site/webhook.secret` via `WEBHOOK_SECRET` at service start (no secrets stored in `hooks.json`). Validates `X-Hub-Signature-256` or `X-Gitea-Signature` HMAC-SHA256 and filters `refs/heads/<branch>`. Managed by OpenRC `supervise-daemon` in `default` runlevel.
-6. **Modular Hardened Caddy Drop-in (`/etc/caddy/sites.d/<domain>.caddy`)**:
-   - Ensures `/etc/caddy/Caddyfile` contains `import /etc/caddy/sites.d/*.caddy` without overwriting sibling site configs (`ctf`, `git`, etc.).
-   - Automatic HTTPS with optional `tls <ACME_EMAIL>` and optional apex redirect (`lachlans.world` -> `www.lachlans.world` when `--domain` starts with `www.`).
-   - Security headers: HSTS (`max-age=31536000; includeSubDomains; preload`), `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`, `Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Resource-Policy: same-origin`, stripped `Server` / `X-Powered-By`, and strict CSP (`script-src 'self' 'wasm-unsafe-eval'` without `'unsafe-inline'`, `style-src 'self' 'unsafe-inline'`, `img-src 'self' data: https:`, `object-src 'none'`, `frame-ancestors 'none'`).
-   - Cache policy (`no-cache` for HTML/CSS/JS; `public, max-age=86400` for media/icons/fonts), dotfile blocking (`/.*`, `*/.*` -> `404`), HTTP method allowlisting (`POST` only with 2MB cap on `<WEBHOOK_PATH>/*`; `GET`/`HEAD` only on static files), `/404.html` error rewrite, and rotating JSON access logs (`/var/log/caddy/access.log`). Enabled in `default` runlevel.
-7. **Time Sync, Log Rotation & OS Hardening**:
-   - Enables `chronyd` in OpenRC `default` runlevel for accurate ACME/TLS clocks.
-   - Configures `/etc/logrotate.d/lachlan-site` (`weekly`, `rotate 8`, `compress`) for `/var/log/lachlan-site/*.log` and `/var/log/unattended-upgrades.log`.
-   - Applies `/etc/sysctl.d/99-hardening.conf` (SYN cookies, `rp_filter`, redirect/source-route disabling, `kptr_restrict`, `dmesg_restrict`, protected hardlinks/symlinks).
-   - Applies lockout-safe key-only SSH hardening (`/etc/ssh/sshd_config.d/99-hardening.conf`) **only** when a non-empty `authorized_keys` file with a valid key is found.
-8. **Dual-Stack `nftables` Firewall (`/etc/nftables.nft`)**: `table inet filter` dropping unsolicited input/forward traffic while allowing loopback, established/related connections, ICMP/ICMPv6, TCP `<SSH_PORT>` (plus active `$SSH_CONNECTION` port if different), `80`, `443`, and any `--extra-tcp-ports` / `--extra-udp-ports`. Enabled in `default` runlevel.
-9. **Service-Aware Unattended Upgrades (`/usr/local/sbin/alpine-unattended-upgrade` + `/etc/crontabs/root`)**: Runs `apk update && apk upgrade --available --no-cache`, reloads/restarts `caddy` or `lachlan-webhook` if those packages upgraded, logs to `/var/log/unattended-upgrades.log`, and triggers `reboot` when `/lib/modules/$(uname -r)` is missing or `/var/run/reboot-required` exists (if `AUTO_REBOOT=true`).
-
-### Operations & Rollback
-
-```sh
-# Trigger manual deploy
-/usr/local/bin/lachlan-site-deploy
-
-# List releases and roll back atomically to the previous release
-/usr/local/bin/lachlan-site-rollback --list
-/usr/local/bin/lachlan-site-rollback
-
-# Inspect logs
-tail -f /var/log/lachlan-site/deploy.log /var/log/lachlan-site/webhook.log /var/log/unattended-upgrades.log
+```bash
+sudo dnf install -y podman rsync
+sudo mkdir -p /opt/website/{repo,staging,live}
 ```
+
+### 1. Tracked Unit Files (`quadlets/`)
+
+The Quadlet and systemd unit definitions are tracked directly in the repository:
+
+- `quadlets/website-sync.container` — Oneshot Podman Quadlet (`docker.io/alpine/git:latest`, `Nice=10`, `IOSchedulingClass=idle`) that runs `git -c safe.directory=/repo pull --ff-only --quiet` inside `/opt/website/repo`.
+- `quadlets/website-sync.timer` — Companion `systemd` `.timer` unit polling every minute (`OnUnitInactiveSec=1min`) with a short startup delay (`OnBootSec=30s`) and jitter (`RandomizedDelaySec=10s`).
+- `quadlets/website-build.container` — Oneshot Podman Quadlet using `ghcr.io/getzola/zola:v0.23.6` (`Network=none`) to build `/opt/website/repo` into `/opt/website/staging` and sync `/opt/website/live/` via `rsync -a --delete --delay-updates`.
+- `quadlets/website-build.path` — Companion `systemd` `.path` unit using `PathChanged=` on `/opt/website/repo/.git/logs/HEAD` and `/opt/website/repo/.git/refs/heads/main` to trigger `website-build.service` only when new commits are written.
+
+Symlink them into place on the AlmaLinux host (rootful):
+
+```bash
+sudo ln -s /opt/website/repo/quadlets/website-sync.container /etc/containers/systemd/website-sync.container
+sudo ln -s /opt/website/repo/quadlets/website-build.container /etc/containers/systemd/website-build.container
+sudo ln -s /opt/website/repo/quadlets/website-sync.timer /etc/systemd/system/website-sync.timer
+sudo ln -s /opt/website/repo/quadlets/website-build.path /etc/systemd/system/website-build.path
+```
+
+*(For rootless Podman instead of rootful, link into `~/.config/containers/systemd/` and `~/.config/systemd/user/`, use `WantedBy=default.target` in the `.path` unit, run `systemctl --user`, and enable lingering with `loginctl enable-linger <user>`.)*
+
+### 2. Activation, Verification & Operations
+
+```bash
+# Validate Quadlet unit generation (use --user for rootless)
+/usr/libexec/podman/quadlet --dryrun
+
+# Reload systemd so Podman's Quadlet generator builds website-sync.service and website-build.service
+sudo systemctl daemon-reload
+
+# Enable and start the path watcher and 1-minute sync timer
+sudo systemctl enable --now website-build.path website-sync.timer
+
+# Trigger an immediate sync or build manually
+sudo systemctl start website-sync.service
+sudo systemctl start website-build.service
+
+# Inspect unit status and logs
+sudo systemctl status website-sync.timer website-sync.service website-build.path website-build.service
+journalctl -u website-sync.service -u website-build.service -f
+```
+
+### 3. Operational Notes & Caveats
+
+- **Forgejo Webhook Option**: Forgejo supports push webhooks (`Settings -> Webhooks -> Forgejo`) with HMAC-SHA256 signing (`X-Forgejo-Signature` / `X-Hub-Signature-256`). You can place a lightweight webhook receiver (such as `adnanh/webhook`) behind your existing Caddy container to trigger `website-sync.service` immediately on push while keeping `website-sync.timer` enabled as a fallback. If Forgejo runs on the same host or private LAN, note that Forgejo's `app.ini` `[webhook] ALLOWED_HOST_LIST` blocks private/loopback targets by default and must allowlist your webhook host or CIDR.
+- **Build-Only-When-Changed & Low Overhead**: `git pull --ff-only --quiet` performs a lightweight smart-HTTP ref check and does not modify `.git/logs/HEAD` or `.git/refs/heads/main` when up to date. `website-build.path` uses `PathChanged=` (ignoring `IN_ATTRIB` metadata/SELinux attribute events) so Zola only builds when new commits land. `Nice=10` and `IOSchedulingClass=idle` keep polling low-priority, and `OnUnitInactiveSec=1min` prevents overlapping runs.
+- **Private Repo Credentials**: Public HTTPS clones require no credentials. For a private Forgejo repository, mount a read-only SSH deploy key into `website-sync.container` or configure an HTTPS token in the repository remote / `.netrc`.
+- **Symlink Caveats on AlmaLinux (SELinux & Boot Timing)**:
+  - **SELinux relabeling (`:z`)**: Because `Volume=/opt/website/repo:/repo:...z` recursively relabels `/opt/website/repo` as `container_file_t` when the container runs, SELinux may block `systemd` from reading symlinked unit files inside `/opt/website/repo/quadlets/`, and older Podman 4.x builds may skip individual symlinked `.container` files. Verify immediately with `/usr/libexec/podman/quadlet --dryrun` and `sudo systemctl status website-build.path website-sync.timer` (or check `ausearch -m avc -ts recent`). If SELinux or Quadlet rejects the symlinks, copy the unit files directly into `/etc/containers/systemd/` and `/etc/systemd/system/` instead.
+  - **Optional SELinux relabel optimization**: Applying `sudo semanage fcontext -a -t container_file_t "/opt/website/repo(/.*)?"` and `sudo restorecon -Rv /opt/website/repo` once lets you drop `:z` from the repo volume mounts to avoid per-run SELinux relabel walks.
+  - **Separate `/opt` mount**: If `/opt` lives on a separate partition mounted later in boot, `systemd` generators may execute before `/opt` is mounted, causing the symlinks to appear dangling until `systemctl daemon-reload` runs.
+- **Zola Version Pin**: Pinning `ghcr.io/getzola/zola:v0.23.6` matches `flake.nix` and ensures Tera 2 `{% component %}` compatibility. Official Zola images do not publish a `latest` tag.
+- **SELinux (`:z` vs `:Z`)**: AlmaLinux runs SELinux in `enforcing` mode. Use the shared `:z` volume label on `/opt/website/staging` and `/opt/website/repo`, and ensure the existing Caddy container mounts `/opt/website/live` with `:ro,z` (not private `:Z`, which would block host `rsync` or other containers from accessing the directory).
+- **Staging + `rsync` Preserves Caddy's Bind-Mount Inode**: Building into `/opt/website/staging` prevents broken partial output in `/opt/website/live` if `zola build` fails (`ExecStartPost` will not run). Syncing files *inside* `/opt/website/live/` with `rsync -a --delete --delay-updates` preserves the `/opt/website/live` directory inode, so the already-running Caddy container serves changes immediately without a restart (replacing `/opt/website/live` via `mv` or symlink swap would leave Caddy holding a stale inode).
+- **`RemainAfterExit=no`**: Required on `Type=oneshot` Quadlets paired with `.path` or `.timer` units so `website-sync.service` and `website-build.service` transition back to `inactive` after exit and can be re-triggered on subsequent polls or commits.
+- **`.path` & `.timer` Unit Location**: Quadlet only parses `.container`, `.volume`, `.network`, `.kube`, `.image`, `.build`, and `.pod` files in `/etc/containers/systemd/`. Standard `.path` and `.timer` units must be placed in `/etc/systemd/system/` (or `~/.config/systemd/user/`).
+- **Bare Git Repository Alternative**: If `/opt/website/repo` is a bare Git repository receiving `git push`, add a `hooks/post-receive` script to check out `main` into a working tree (e.g., `/opt/website/worktree`, mounted as `/repo` in `website-build.container`) and touch a watched trigger file (or run `systemctl start website-build.service` directly).

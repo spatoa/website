@@ -1,0 +1,17 @@
+[Unit]
+Description=Sync Lachlan's World git repository from Forgejo remote
+After=network-online.target
+Wants=network-online.target
+
+[Container]
+Image=docker.io/alpine/git:latest
+WorkingDir=/repo
+Volume=/opt/website/repo:/repo:z
+Exec=-c safe.directory=/repo pull --ff-only --quiet
+
+[Service]
+Type=oneshot
+RemainAfterExit=no
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=120

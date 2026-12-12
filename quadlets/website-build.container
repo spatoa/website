@@ -1,0 +1,16 @@
+[Unit]
+Description=Build Lachlan's World static site with Zola
+
+[Container]
+Image=ghcr.io/getzola/zola:v0.23.6
+WorkingDir=/repo
+Volume=/opt/website/repo:/repo:ro,z
+Volume=/opt/website/staging:/staging:z
+Network=none
+Exec=build --output-dir /staging --force
+
+[Service]
+Type=oneshot
+RemainAfterExit=no
+TimeoutStartSec=300
+ExecStartPost=/usr/bin/rsync -a --delete --delay-updates /opt/website/staging/ /opt/website/live/

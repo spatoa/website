@@ -14,7 +14,7 @@ This file is the high-level architectural index. Detailed reference documentatio
 - **[Styling, Tokens & Design System](file:///home/spatoa/Documents/website/docs/styling.md)** — CSS cascade, `tokens.css` 6-theme palettes (`html[data-theme="..."]`), bevels, typography, and Wingdings policy.
 - **[Desktop OS (`/desktop/`)](file:///home/spatoa/Documents/website/docs/desktop-os.md)** — Window manager (`window-manager.js`), desktop apps (`desktop/*.js`), `SiteComponents` integration, and Toy OS evolution notes.
 - **[Desert Golfing & Standalone PWA](file:///home/spatoa/Documents/website/docs/desert-golfing.md)** — Modular physics engine (`static/js/desert-golfing/`), `/golf/` PWA manifest, and Service Worker.
-- **[Testing, Verification & Alpine Deployment](file:///home/spatoa/Documents/website/docs/testing-and-deployment.md)** — Zola checks, headless Chromium verification, unit tests (`scripts/test-desert-golfing.js`), and `scripts/deploy-alpine.sh`.
+- **[Testing, Verification & AlmaLinux Deployment](file:///home/spatoa/Documents/website/docs/testing-and-deployment.md)** — Zola checks, headless Chromium verification, unit tests (`scripts/test-desert-golfing.js`), and AlmaLinux Podman Quadlet deployment (`quadlets/`, `/opt/website/repo` → `/opt/website/live`).
 
 ---
 

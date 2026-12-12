@@ -21,8 +21,8 @@
 │       ├── launch-of-web-2-0.md
 │       └── agents-and-game-dev-reflections.md
 ├── docs/                     # Modular codebase documentation for agents and contributors
-├── scripts/                  # Verification, test suites, and Alpine deployment automation
-│   ├── deploy-alpine.sh      # Idempotent Alpine host provisioning, Caddy, webhook, unattended upgrades
+├── quadlets/                 # AlmaLinux Podman Quadlet & systemd units (website-sync.*, website-build.*)
+├── scripts/                  # Verification and unit test suites
 │   └── test-desert-golfing.js# Node unit tests for Desert Golfing & Sequencer Blueprint
 ├── static/
 │   ├── css/                  # Modular stylesheets (tokens.css, base.css, layout.css, desktop_mode.css, components/)

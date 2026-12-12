@@ -1,0 +1,12 @@
+[Unit]
+Description=Poll Forgejo remote every minute for Lachlan's World updates
+
+[Timer]
+OnBootSec=30s
+OnUnitInactiveSec=1min
+AccuracySec=5s
+RandomizedDelaySec=10s
+Unit=website-sync.service
+
+[Install]
+WantedBy=timers.target
