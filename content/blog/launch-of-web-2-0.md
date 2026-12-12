@@ -1,7 +1,7 @@
 +++
 title = "Launch of Web 2.0: The Second Iteration"
 date = 2026-10-14
-updated = 2026-10-17
+updated = 2026-12-12
 description = "Announcing the second iteration of my personal website: embracing mid-2000s web aesthetics, lightweight static tech, and upcoming software experiments."
 
 [taxonomies]
@@ -33,7 +33,7 @@ I plan to do a lot more with my website this time around. Rather than letting it
 - Niche Software Projects: Documentation and post-mortems for any other obtuse side projects I end up building, including the ones written in Rust, the ones where I try and make games, the ones that never make it further than a single flawed idea.
 - Non-Tech Miscellaneous: I would also like to spend more time writing occasional reflections. I have many opinions on music, both that I listen to and create, that I will figure out how to work a techy component into somehow. I also have some notes written that do not fit into the otherwise neat technical box I seem to have built the expectation off.
 
-I will continuously go back and update the content that I have written previously, I believe for the better. This is, after all, a website built by a person who is learning things as they go. I believe this will be an interesting choice, as the version history of my articles will be publicly available on the repository ([see the history of this file here!](https://git.lachlans.world/spatoa/website/commits/branch/main/content/blog/launch-of-web-2-0.md)), allowing anyone to go back in time to see how I've changed my mind over time. I hope that this transparency provides a level of trust, and accountability, that I believe is more important than ever. Beyond documenting personal growth, I hope to also provide inspiration to any readers to try doing things themselves, even if it isn't related to information technology in any capacity.
+Rather than going back and continuously rewriting old posts as living documents, I want to treat each article here as a static published work, left as a snapshot of what I was thinking at the time. This is, after all, a website built by a person who is learning things as they go, and if my opinions shift or I figure out a better way of doing something later on, I would rather write a new post about it than revise history. The full repository is still publicly available ([see the history of this file here!](https://git.lachlans.world/spatoa/website/commits/branch/main/content/blog/launch-of-web-2-0.md)), so anyone curious can still trace the site's changes and hold me to what I wrote. I hope that keeping old writing intact provides a level of trust, and accountability, that I believe is more important than ever. Beyond documenting personal growth over time, I hope to also provide inspiration to any readers to try doing things themselves, even if it isn't related to information technology in any capacity.
 
 ### What else?
 

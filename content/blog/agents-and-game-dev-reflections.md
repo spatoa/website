@@ -1,7 +1,7 @@
 +++
 title = "A reflection on using agents to make a small game"
 date = 2026-10-19
-updated = 2026-10-19
+updated = 2026-12-12
 description = "Some of my mixed thoughts on the use of using agentic workflows for making a small desert golfing clone game on my website, and how I think it should be used when doing so."
 
 [taxonomies]
@@ -42,4 +42,4 @@ To make golfing on the endless sand dunes better next time, I maintain that prov
 
 This idea at least works well for games I am interested in, usually very simulation heavy, realistic in their physics or economies, many independent but interacting systems. For games that abstract the complexity away from the player to create more hand crafted worlds with mechanics that don't follow our laws of physics, this approach could be even better, as the more knobs and dials that you get the agent to create for you, the more opportunities there are to inject your own ideas into the systems it creates. Can you fully replace a game developer with AI? I don't think that will ever happen, but the tools available are getting more capable at allowing those with a different primary expertise to at least experiment in what is normally considered the hardest part of the game development creative process: the implementation of the ideas. The barrier for understanding software development is getting lower, and it is now more accessible than ever to understand the purpose of a function without reading the source code. I don't believe that fully relying on LLMs to explain code in natural language will ever be perfectly right, nor vice versa with natural language to code. Programming languages have a much higher precision bandwidth, while natural language has a higher conceptual and emotional bandwidth. The natural language of the developer in their prompt then, can prove to be the source of the soul in a project fully coded by agents. 
 
-I hope this little reflection provided another perspective on a very topical conversation, although I will likely be sure to add more as time goes on and I have more thoughts on the matter. Let me know if you have any personal opinions, I am always looking for more perspectives from others to consider. 
+I hope this little reflection provided another perspective on a very topical conversation, and I will likely revisit the topic in a future post as time goes on and I have more thoughts on the matter. Let me know if you have any personal opinions, I am always looking for more perspectives from others to consider. 
