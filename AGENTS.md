@@ -169,3 +169,22 @@ Guidelines for running browser tests, headless checks, and capturing screenshots
   /run/current-system/sw/bin/chromium --headless --remote-debugging-port=<port> --user-data-dir=$(mktemp -d) --disable-gpu <url>
   ```
 
+---
+
+## 5. Content & Blog Writing Rules
+
+These guidelines govern authoring and editing blog posts and written content inside `content/`.
+
+### 5.1 Static Published Works & Cross-Linking Older Posts
+- **Static Published Works**:
+  - Treat published blog posts in `content/blog/` as static snapshots of thought at the time of writing rather than continuously rewritten "living documents".
+  - When views evolve, new findings emerge, or an earlier topic is revisited, write a new post rather than rewriting older articles.
+- **Encourage Linking to Older Posts**:
+  - Actively cross-link to older posts whenever referencing prior writing, earlier decisions, or related projects.
+  - Use full canonical URLs matching `base_url` in `zola.toml` with the `/blog/<slug>/` path structure, for example:
+    `https://www.lachlans.world/blog/launch-of-web-2-0/`
+
+### 5.2 Citations & Referencing
+- When citing academic studies or external research in blog posts, use Markdown footnotes (`[^1]`) formatted in standard IEEE referencing style with clickable DOI links where available.
+
+
